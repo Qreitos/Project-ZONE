@@ -1,0 +1,74 @@
+[attr]source text eol=lf
+[attr]game-lfs filter=lfs diff=lfs merge=lfs -text !eol
+
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.cs source
+*.java source
+*.xml source
+*.sql source
+*.properties source
+*.json source
+*.yaml source
+*.yml source
+*.md source
+*.sh source
+*.ps1 source
+*.meta source
+*.unity source
+*.prefab source
+*.mat source
+*.anim source
+*.controller source
+*.overrideController source
+*.asmdef source
+*.asmref source
+*.shader source
+*.shadergraph source
+*.shadersubgraph source
+*.hlsl source
+*.cginc source
+*.compute source
+*.uxml source
+*.uss source
+*.inputactions source
+mvnw source
+
+# Binary defaults precede asset overrides
+*.png binary !eol
+*.jpg binary !eol
+*.jpeg binary !eol
+*.gif binary !eol
+*.ico binary !eol
+*.ogg binary !eol
+*.mp3 binary !eol
+*.dll binary !eol
+*.so binary !eol
+*.dylib binary !eol
+*.jar binary !eol
+*.zip binary !eol
+
+# Unity source assets only
+game/Assets/**/*.[fF][bB][xX] game-lfs
+game/Assets/**/*.[bB][lL][eE][nN][dD] game-lfs
+game/Assets/**/*.[gG][lL][bB] game-lfs
+game/Assets/**/*.[pP][sS][dD] game-lfs
+game/Assets/**/*.[pP][sS][bB] game-lfs
+game/Assets/**/*.[tT][gG][aA] game-lfs
+game/Assets/**/*.[tT][iI][fF] game-lfs
+game/Assets/**/*.[tT][iI][fF][fF] game-lfs
+game/Assets/**/*.[eE][xX][rR] game-lfs
+game/Assets/**/*.[hH][dD][rR] game-lfs
+game/Assets/**/*.[wW][aA][vV] game-lfs
+game/Assets/**/*.[aA][iI][fF] game-lfs
+game/Assets/**/*.[aA][iI][fF][fF] game-lfs
+game/Assets/**/*.[fF][lL][aA][cC] game-lfs
+game/Assets/**/*.[mM][pP]4 game-lfs
+game/Assets/**/*.[mM][oO][vV] game-lfs
+game/Assets/**/*.[wW][eE][bB][mM] game-lfs
+game/Assets/**/*.[pP][nN][gG] game-lfs
+game/Assets/**/*.[jJ][pP][gG] game-lfs
+game/Assets/**/*.[jJ][pP][eE][gG] game-lfs
+game/Assets/**/*.[oO][gG][gG] game-lfs
+game/Assets/**/*.[mM][pP]3 game-lfs
