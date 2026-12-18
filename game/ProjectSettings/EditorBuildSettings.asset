@@ -1,0 +1,18 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Game/Scenes/ClientBootstrap.unity
+    guid: 06bafa3390121269db301988a48273f7
+  - enabled: 1
+    path: Assets/_Game/Scenes/Lobby.unity
+    guid: a12fff5ca9bf9c29aa519f9d997ff830
+  - enabled: 1
+    path: Assets/_Game/Scenes/Expedition_City.unity
+    guid: a47d52abf4c7fc3bcacb00420f6e5788
+  m_configObjects:
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

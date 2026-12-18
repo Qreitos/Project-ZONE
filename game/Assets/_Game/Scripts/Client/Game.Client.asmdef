@@ -1,0 +1,13 @@
+{
+  "name": "Game.Client",
+  "rootNamespace": "Game.Client",
+  "references": [
+    "Game.Application",
+    "Game.Unity.Shared",
+    "UnityEngine.UI"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ]
+}

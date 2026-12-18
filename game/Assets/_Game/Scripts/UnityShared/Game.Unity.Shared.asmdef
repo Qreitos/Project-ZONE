@@ -1,0 +1,8 @@
+{
+  "name": "Game.Unity.Shared",
+  "rootNamespace": "Game.Unity.Shared",
+  "references": [
+    "Game.Application"
+  ],
+  "autoReferenced": false
+}
