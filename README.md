@@ -6,8 +6,9 @@ lokalít inšpirovaných Slovenskom.
 
 ## Stav vývoja
 
-Repozitár obsahuje dokumentáciu a základnú konfiguráciu vývoja.
-Unity projekt, backend, automatizované testy a CI zatiaľ nie sú súčasťou checkoutu.
+V `game/` je vývojový základ Unity s klientskou Lobby, spoločnou skúšobnou
+scénou a samostatným serverovým štartom. Backend, FishNet, Steam, hlasová
+komunikácia a herné mechaniky zatiaľ nie sú implementované.
 
 ## Plánovaná architektúra
 
@@ -20,8 +21,8 @@ Unity projekt, backend, automatizované testy a CI zatiaľ nie sú súčasťou c
 | `infrastructure/` | Docker Compose pre lokálny vývoj a infraštruktúrne konfigurácie |
 | `docs/` | Herný dizajn, technické rozhodnutia a míľniky |
 
-Prázdne adresáre obsahujú dočasné súbory `.gitkeep`. Pred inicializáciou
-Unity a Quarkusu ich odstránime v príslušných úlohách.
+Prázdne adresáre obsahujú dočasné súbory `.gitkeep`. Odstránime ich
+pri pridaní prvého obsahu príslušného adresára.
 
 ## Dokumentácia
 
@@ -46,6 +47,70 @@ Vybrané binárne formáty v `game/Assets/` vrátane PNG, JPEG, OGG a MP3
 používajú Git LFS. Presný zoznam je v [.gitattributes](.gitattributes).
 Unity scény, prefaby a súbory `.meta` patria do bežného Gitu.
 Pri presune assetu zachovaj aj jeho `.meta` a GUID.
+
+## Spustenie Unity
+
+V Unity Hub otvor adresár `game/` pomocou 6000.7.1f1 (d6f3d73be958).
+Použi balíčky z `Packages/manifest.json` a `Packages/packages-lock.json`.
+URP 17.7.0 používa Forward. Low je východiskom na Linuxe, Windows profil
+vyberá Medium. V Build Profiles aktivuj klientsky profil a po dokončení
+kompilácie otvor `Assets/_Game/Scenes/ClientBootstrap.unity`. Play Mode
+načíta Lobby. Tlačidlo Open Test Scene otvorí lokálny greybox.
+
+Serverový profil vyžaduje modul Linux Dedicated Server. Po prepnutí počkaj
+na obnovenie domény a otvor `ServerBootstrap.unity`. Scény druhého targetu
+neukladaj s chýbajúcimi komponentmi. Klient načítava ClientBootstrap, Lobby
+a Expedition_City. Server načítava ServerBootstrap a Expedition_City.
+Mapa má index 2 na klientovi a 1 na serveri. Pri integrácii FishNet používaj
+rovnakú cestu scény na oboch stranách a over jej sieťovú identifikáciu.
+
+## Lokálne testy a buildy na Fedore
+
+Zavri Editor pre tento projekt. V koreňovom adresári repozitára nastav
+premenné v Bash. Príkazy vykonávaj postupne. Grafické testy vyžadujú
+desktopovú reláciu a prístup ku GPU.
+
+```bash
+E="$HOME/Unity/Hub/Editor/6000.7.1f1/Editor"
+O="$PWD/artifacts/BOOT-004"
+mkdir -p "$O"/{Logs,Builds,TestResults}
+for mode in EditMode PlayMode; do
+  "$E/Unity" -batchmode -force-vulkan -projectPath "$PWD/game" \
+    -activeBuildProfile Assets/Settings/BuildProfiles/LinuxClientDevelopment.asset \
+    -runTests -testPlatform "$mode" -testResults "$O/TestResults/$mode.xml" \
+    -logFile "$O/Logs/$mode.log" || break
+done
+```
+
+Skontroluj oba XML súbory vrátane nenulového počtu testov.
+Buildy používajú rovnaké verzované profily ako ručný Build v Editore.
+
+```bash
+for n in LinuxClient LinuxServer WindowsClient; do
+  "$E/Unity" -batchmode -nographics -quit -projectPath "$PWD/game" \
+    -activeBuildProfile "Assets/Settings/BuildProfiles/${n}Development.asset" \
+    -executeMethod "Game.Editor.DevelopmentBuild.Build$n" \
+    -logFile "$O/Logs/$n.log" || break
+done
+```
+
+V logoch skontroluj `ZONE result=Succeeded` a návratové kódy. Hranice
+Game.Contracts, Game.Domain a Game.Networking zatiaľ nemajú skripty,
+preto Unity nemusí generovať ich DLL. Pri tomto patchi sme pozorovali
+chýbajúce fingerprinty vstavaných modulov a chybu UPM EPIPE pri ukončovaní.
+Nové chyby importu, podpisov alebo kompilácie vyhodnoť samostatne.
+
+```bash
+"$O/Builds/LinuxClient/Zone.x86_64" -zoneSmoke -screen-fullscreen 0 \
+  -screen-width 1280 -screen-height 720 -logFile "$O/Logs/LinuxClient-run.log"
+"$O/Builds/LinuxServer/Zone.x86_64" -zoneSmoke -batchmode -nographics \
+  -logFile "$O/Logs/LinuxServer-run.log"
+```
+
+Sonda vo vývojovom builde sa ukončí po kontrole scény. Očakáva sa
+`ZONE smoke=True` a návratový kód 0. Windows import a spustenie
+`WindowsClient/Zone.exe` cez Direct3D 11 vyžadujú samostatnú kontrolu
+na Windows. Pred zdieľaním logov odstráň súkromné údaje.
 
 ## Bezpečnosť a spolupráca
 

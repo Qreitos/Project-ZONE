@@ -1,0 +1,12 @@
+{
+  "name": "Game.Server",
+  "rootNamespace": "Game.Server",
+  "references": [
+    "Game.Application",
+    "Game.Unity.Shared"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_SERVER"
+  ]
+}

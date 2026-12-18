@@ -1,0 +1,15 @@
+{
+  "name": "Game.Tests.EditMode",
+  "rootNamespace": "Game.Tests.EditMode",
+  "references": [
+    "Game.Application",
+    "Game.Editor"
+  ],
+  "autoReferenced": false,
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

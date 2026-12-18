@@ -1,0 +1,17 @@
+{
+  "name": "Game.Tests.PlayMode",
+  "rootNamespace": "Game.Tests.PlayMode",
+  "references": [
+    "Game.Client",
+    "Game.Unity.Shared",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "!UNITY_SERVER"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

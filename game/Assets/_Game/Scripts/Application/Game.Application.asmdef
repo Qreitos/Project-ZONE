@@ -1,0 +1,8 @@
+{
+  "name": "Game.Application",
+  "rootNamespace": "Game.Application",
+  "references": [],
+  "autoReferenced": false,
+  "noEngineReferences": true,
+  "overrideReferences": true
+}
