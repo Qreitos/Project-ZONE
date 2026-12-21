@@ -7,7 +7,8 @@ lokalít inšpirovaných Slovenskom.
 ## Stav vývoja
 
 V `game/` je vývojový základ Unity s klientskou Lobby, spoločnou skúšobnou
-scénou a samostatným serverovým štartom. Backend, FishNet, Steam, hlasová
+scénou a samostatným serverovým štartom. [Backend](backend/README.md) obsahuje
+základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6. FishNet, Steam, hlasová
 komunikácia a herné mechaniky zatiaľ nie sú implementované.
 
 ## Plánovaná architektúra
@@ -18,7 +19,7 @@ komunikácia a herné mechaniky zatiaľ nie sú implementované.
 | `backend/` | Quarkus 3.40 LTS, Java 25 LTS a PostgreSQL v modulárnom monolite |
 | `contracts/catalog/` | Spoločný verzovaný JSON katalóg predmetov |
 | `contracts/api/` | Schémy API a zdieľané kontrakty |
-| `infrastructure/` | Docker Compose pre lokálny vývoj a infraštruktúrne konfigurácie |
+| `infrastructure/` | Rootless Podman a Podman Compose lokálne, kompatibilita s Dockerom a OCI |
 | `docs/` | Herný dizajn, technické rozhodnutia a míľniky |
 
 Prázdne adresáre obsahujú dočasné súbory `.gitkeep`. Odstránime ich

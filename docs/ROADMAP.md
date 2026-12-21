@@ -29,8 +29,8 @@ Závislosti: používateľov lokálny checkout, Unity Hub už nainštalovaný, p
 | BOOT-002 | Unity 6.7 LTS a build moduly, GPU smoke | BOOT-001 | Presný dostupný patch overený v Hub, editor spustený na Fedore; Linux/Windows client a Linux Dedicated Server moduly podľa podpory hosta |
 | BOOT-003 | Repo foundation a dokumenty | BOOT-001 | Existujúci checkout zachovaný, dokumenty v docs/, AGENTS v root, .gitignore/.gitattributes/LFS, .editorconfig, README, bez secrets |
 | BOOT-004 | URP projekt, build profily, Git meta/serialization | BOOT-002, BOOT-003 | Prázdna scéna, verzia/lock, Visible Meta Files, Force Text, klient aj server build smoke; Windows import bez konfliktov |
-| BOOT-005 | Java/Quarkus a PostgreSQL toolchain | BOOT-001, BOOT-003 | Java 25, Maven Wrapper/Quarkus 3.40 BOM, PostgreSQL verzia pripnutá po schválení, Docker Compose smoke, oddelené dev/test |
-| BOOT-006 | Test foundation a backend CI | BOOT-004, BOOT-005 | EditMode/PlayMode smoke, JUnit/Testcontainers a GitHub Actions backend; GameCI licenčný test zatiaľ oddelený |
+| BOOT-005 | Java/Quarkus a PostgreSQL toolchain | BOOT-001, BOOT-003 | Java 25, Maven Wrapper/Quarkus 3.40 BOM, PostgreSQL 18.7 s digestom, Rootless Podman a Podman Compose smoke, izolované Testcontainers cez používateľský socket, bezpečný cleanup, oddelené dev/test |
+| BOOT-006 | Test foundation a backend CI | BOOT-004, BOOT-005 | EditMode/PlayMode smoke, JUnit Jupiter 6/Testcontainers a GitHub Actions backend vrátane overenia Docker kompatibility; GameCI licenčný test zatiaľ oddelený |
 | RISK-001 | Steamworks onboarding/spike | BOOT-004, BOOT-005 | Stav AppID/partner oprávnení, wrapper Windows/Linux overený alebo blok zdokumentovaný; izolovaný test adapter, žiadny produkčný bypass |
 | RISK-002 | Opus capture/codec/playback spike | BOOT-004 | Lokálne audio encode/decode, latency/CPU, Windows/Linux, plugin licencia a verzie navrhnuté na schválenie |
 | RISK-003 | Bezpečný game transport spike | BOOT-004 | Kandidát s autentifikáciou servera, integritou, šifrovaním a unreliable/reliable; compatibility, MTU, latency; dokumentovaný blocker ak nefunguje |
@@ -58,7 +58,7 @@ Gate M1: 2 klienti a samostatný Linux server, pohyb, výstrel, predmet, smrť/e
 
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
-| API-001 | Quarkus modulárny základ a health | BOOT-005, BOOT-006 | Compose backend/PG, Flyway inicializácia, health, test DB, no production secrets |
+| API-001 | Quarkus modulárny základ a health | BOOT-005, BOOT-006 | Prenositeľný Compose backend/PG, Flyway inicializácia, health, test DB, no production secrets |
 | API-002 | ItemDefinition katalóg/kontrakty | API-001, NET-004 | JSON Schema, stabilné ID, verzia, jednotky a fixtures validované Java/C# |
 | AUTH-001 | Steam verifikácia a account/profile | API-001, RISK-001 | Steam adapter a izolované kontraktové testy; skutočný Steam smoke iba po AppID; neoverený SteamID neautorizuje request |
 | AUTH-002 | Service accounts a API autorizácia | API-001 | Vybraný IdP schválený, OAuth2 credentials, role/audience/epoch, cudzí profile/item ID odmietnutý |
