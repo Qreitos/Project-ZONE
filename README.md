@@ -11,6 +11,10 @@ scénou a samostatným serverovým štartom. [Backend](backend/README.md) obsahu
 základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6. FishNet, Steam, hlasová
 komunikácia a herné mechaniky zatiaľ nie sú implementované.
 
+Pred NET-001 plánujeme samostatne preveriť Photon Fusion 2 a Photon Voice 2.
+[Návrh ADR-0002](docs/adr/ADR-0002-photon-fusion-and-voice.md) uvádza podmienky
+prechodu. Do vyhodnotenia prototypu a schválenia vlastníkom platí výber v TDD.
+
 ## Plánovaná architektúra
 
 | Adresár | Účel |
