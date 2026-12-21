@@ -124,7 +124,9 @@ Na štandardnom Docker hostiteľovi s prístupným daemonom použi v čistom
 checkoute bez lokálnych konfiguračných súborov v adresári `backend/`
 priamo `./mvnw clean verify`. Ponechaj predvolené nastavenia
 Ryuku. Pre Compose nahraď prvý prvok poľa príkazmi `docker compose`.
-Praktická Docker CI validácia je naplánovaná v BOOT-006.
+[Backend CI](../.github/workflows/backend-ci.yml) overuje Docker Compose
+aj Testcontainers na samostatnom GitHub runneri. [Postup BOOT-006](../docs/engineering/BOOT-006.md)
+vysvetľuje kontrolu výsledkov a rozsah zverejnených údajov.
 
 Pri `package` aj `verify` aktivuje Maven v kroku zostavenia Quarkusu
 `PackagingGuard`. Pred zápisom predvolených hodnôt do bajtkódu povolí
