@@ -37,6 +37,7 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 - Stop after two unsuccessful fixes for the same cause and reassess with the owner. Preserve all existing approval boundaries.
 
 See [AI-001](docs/engineering/AI-001.md) for the workflow, handoff template and limits of the recovery drill.
+When delegating, select the [AI-002 role](docs/engineering/AI-002.md) for the task. Use `researcher` for evidence, `developer` for implementation, `tester` for verification, `code-reviewer` for correctness, `security-reviewer` for authorization and data protection, and `architect` for TDD alignment. Keep Git writes, external actions and integration with the coordinator. Report unavailable roles instead of silently substituting another profile.
 
 ## Unity
 

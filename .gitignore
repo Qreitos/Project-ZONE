@@ -113,3 +113,15 @@ Desktop.ini
 $RECYCLE.BIN/
 .Trash-*/
 .directory
+
+# Share only the approved root Codex configuration and role profiles.
+!/.codex/
+/.codex/**
+!/.codex/config.toml
+!/.codex/agents/
+!/.codex/agents/researcher.toml
+!/.codex/agents/developer.toml
+!/.codex/agents/tester.toml
+!/.codex/agents/code-reviewer.toml
+!/.codex/agents/security-reviewer.toml
+!/.codex/agents/architect.toml
