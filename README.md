@@ -35,6 +35,7 @@ pri pridaní prvého obsahu príslušného adresára.
 - [Technical Design Document](docs/TDD.md)
 - [Development Roadmap](docs/ROADMAP.md)
 - [Agent Working Agreements](AGENTS.md)
+- [BOOT-006 — Testy Unity a backendu, Docker a GitHub Actions](docs/engineering/BOOT-006.md)
 
 ## Vývojové prostredie a overenie
 
@@ -79,15 +80,28 @@ desktopovú reláciu a prístup ku GPU.
 E="$HOME/Unity/Hub/Editor/6000.7.1f1/Editor"
 O="$PWD/artifacts/BOOT-004"
 mkdir -p "$O"/{Logs,Builds,TestResults}
+(
+set -e
+results=$(mktemp -d "$O/TestResults/run.XXXXXXXX")
+echo "$results"
 for mode in EditMode PlayMode; do
   "$E/Unity" -batchmode -force-vulkan -projectPath "$PWD/game" \
     -activeBuildProfile Assets/Settings/BuildProfiles/LinuxClientDevelopment.asset \
-    -runTests -testPlatform "$mode" -testResults "$O/TestResults/$mode.xml" \
-    -logFile "$O/Logs/$mode.log" || break
+    -runTests -testPlatform "$mode" -testResults "$results/$mode.xml" \
+    -logFile "$results/$mode.log"
+  python3 - "$results/$mode.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+r = ET.parse(sys.argv[1]).getroot()
+print(sys.argv[1], r.get("result"), r.get("passed"), "/", r.get("total"))
+if r.get("result") != "Passed" or not int(r.get("passed")) == int(r.get("total")) > 0:
+    sys.exit("Incomplete Unity test run")
+PY
 done
+)
 ```
 
-Skontroluj oba XML súbory vrátane nenulového počtu testov.
+Pokračuj iba po úspechu oboch režimov. Každý beh má vlastné XML a logy.
 Buildy používajú rovnaké verzované profily ako ručný Build v Editore.
 
 ```bash
@@ -125,4 +139,7 @@ a obsah zmien. Pravidlá [.gitignore](.gitignore) nekontrolujú obsah súborov.
 
 Používame GitHub Flow so samostatnou vetvou pre každú úlohu a kontrolou
 zmien pred zlúčením. Commit, push a merge vyžadujú samostatné schválenie
-vlastníka. GitHub Actions a GameCI sú plánované v ďalších míľnikoch.
+vlastníka. [Backend CI](.github/workflows/backend-ci.yml) overuje zmeny
+backendu, kontraktov, Compose a samotného workflow pri PR aj pri odoslaní
+do `main`. Unity testujeme lokálne. Overenie licencie a podpory GameCI
+zostáva samostatnou úlohou.

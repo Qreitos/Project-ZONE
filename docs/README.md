@@ -8,5 +8,6 @@
 ## Technické overenia
 
 - [BOOT-005 — Akceptačné kritériá a výsledky kontroly backendu](engineering/BOOT-005.md)
+- [BOOT-006 — Testy Unity a backendu, Docker a GitHub Actions](engineering/BOOT-006.md)
 - [AI-001 — Delegovanie, nezávislá kontrola a obnova práce](engineering/AI-001.md)
 - [AI-002 — Špecializované roly Codexu a ich overenie](engineering/AI-002.md)

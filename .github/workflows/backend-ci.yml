@@ -1,0 +1,69 @@
+name: Backend CI
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'contracts/**'
+      - 'infrastructure/compose/**'
+      - '.github/workflows/backend-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'contracts/**'
+      - 'infrastructure/compose/**'
+      - '.github/workflows/backend-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/wrapper/maven-wrapper.properties
+
+      - name: Verify Docker Compose and PostgreSQL
+        run: |
+          docker version --format 'Docker Engine {{.Server.Version}}'
+          docker compose version
+          export ZONE_DB_PASSWORD
+          ZONE_DB_PASSWORD=$(openssl rand -hex 32)
+          echo "::add-mask::$ZONE_DB_PASSWORD"
+          compose=(docker compose -p "zone-ci-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -f infrastructure/compose/compose.yaml)
+          "${compose[@]}" config -q
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 90 postgres
+          version=$("${compose[@]}" exec -T postgres psql -XAt -U zone_dev -d zone_dev -c 'SHOW server_version_num')
+          test "$version" = 180007
+          echo "PostgreSQL $version ready"
+
+      - name: Check report validation
+        working-directory: backend
+        run: python3 -B scripts/test_ci_reports.py -v
+
+      - name: Verify JVM package and PostgreSQL Testcontainers
+        working-directory: backend
+        run: |
+          umask 077
+          audit=$(mktemp -d)
+          mkdir "$audit/fingerprints"
+          result=0
+          ZONE_TEST_AUDIT="$audit/fingerprints" ./mvnw -B -ntp clean verify >"$audit/build.log" 2>&1 || result=$?
+          python3 -B scripts/ci_reports.py "$audit" "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$result"
