@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:18.7-bookworm@sha256:d61945156bb80d74caf2b77220d826eca2c1bc4e28fc8d9a4b3b7addd490ad3d
+    environment:
+      POSTGRES_DB: zone_dev
+      POSTGRES_USER: zone_dev
+      POSTGRES_PASSWORD: ${ZONE_DB_PASSWORD:?Set ZONE_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "zone_dev", "-d", "zone_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+volumes:
+  postgres_data:

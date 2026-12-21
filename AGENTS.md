@@ -14,7 +14,7 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 - Unity 6.7 LTS, URP; modular GameObjects and pure C#, manual dependency injection, uGUI, one MVP map scene. Respect assembly boundaries and existing patterns.
 - FishNet Free initially (Pro only after approved evaluation); authoritative dedicated Linux server, 30 Hz, later test 60 Hz. CharacterController plus C# motor, prediction, reconciliation, 2-tick initial interpolation, max 150 ms lag compensation, distance/zone relevance, server projectile simulation and pooled client effects.
 - Only official servers. No player-hosted servers. Server controls movement validity, combat, NPCs, loot, health, extraction, item use and voice authorization; client input is untrusted. Do not send sensitive server-only data to clients.
-- Quarkus 3.40 LTS, Java 25 LTS, PostgreSQL, modular monolith, Docker Compose. Use Maven Wrapper and Flyway where established. One profile per account in MVP.
+- Quarkus 3.40 LTS, Java 25 LTS, PostgreSQL, modular monolith, rootless Podman and podman-compose locally. Keep Docker Compose and OCI compatibility. Limit Ryuk overrides to the local rootless test process. Use Maven Wrapper and Flyway where established. One profile per account in MVP.
 - Steam Authentication from the start; OAuth2 Client Credentials for game servers, one-use join/reconnect tickets, separate public/internal/admin interfaces. Server-only anti-cheat; no externally integrated client anti-cheat or kernel driver. Secure transport before public playtests; do not design custom cryptography.
 - ItemDefinition separated from UUID ItemInstance; versioned shared JSON catalog, relational model plus typed JSONB, hierarchical containers, transactional reservations, idempotent settlement, audit and checkpoints. Never allow duplicate ownership. Never accept client-controlled prices, damage or currency.
 - Opus + FishNet, separate local/radio PTT, 25 m local voice, dynamic radio range, battery, interference, AI infection and authorization by server state; local speech/NPC noise also during radio use. No recording voice in MVP.
@@ -46,7 +46,7 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 
 ## Verification
 
-- Approved GitHub Actions + GameCI; backend hosted CI, Unity initially local until license/runner setup is verified. Required tests: Unity EditMode/PlayMode, Java JUnit 5/Mockito, REST Assured, PostgreSQL Testcontainers, contract/security/multiplayer tests, real-hardware performance checks as applicable.
+- Approved GitHub Actions + GameCI; backend hosted CI, Unity initially local until license/runner setup is verified. Required tests: Unity EditMode/PlayMode, Java JUnit Jupiter 6 (Quarkus BOM)/Mockito, REST Assured, PostgreSQL Testcontainers, contract/security/multiplayer tests, real-hardware performance checks as applicable.
 - Run the commands documented in README or workflows. Discover the installed Unity version path, use the repository Maven wrapper (e.g. from backend/ ./mvnw verify when it exists), and run git diff --check. Do not assume commands exist before bootstrap.
 - Target 80% coverage in critical domain modules plus required scenario tests. Test inventory ownership, concurrent/retried settlement, authorization, tick/replay and voice routing. Exact coverage measurement scope is to be defined in CI.
 - If hardware, Steam AppID, Unity Editor, Docker, credentials or other dependencies are absent, state what remains unverified. Use isolated synthetic dev/test fixtures, never a production authentication bypass.

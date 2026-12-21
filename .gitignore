@@ -66,6 +66,16 @@ steam_appid.txt
 /backend/.project
 /backend/.settings/
 /backend/settings.xml
+/backend/config/application.properties
+/backend/config/application-*.properties
+/backend/config/application.y*ml
+/backend/config/application-*.y*ml
+!/backend/config/application-example.properties
+!/backend/config/application-example.y*ml
+!/backend/config/application-template.properties
+!/backend/config/application-template.y*ml
+!/backend/config/application-*.example.properties
+!/backend/config/application-*.example.y*ml
 /backend/**/application-local.properties
 /backend/**/application-local.yml
 /backend/**/application-local.yaml
@@ -80,6 +90,8 @@ replay_pid*
 /infrastructure/backups/
 /infrastructure/compose.override.y*ml
 /infrastructure/docker-compose.override.y*ml
+/infrastructure/compose/compose.override.y*ml
+/infrastructure/compose/docker-compose.override.y*ml
 /artifacts/
 /coverage/
 /TestResults/
