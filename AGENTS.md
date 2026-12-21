@@ -29,6 +29,15 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 5. Run relevant checks and inspect the diff. Report changed files, commands actually executed and observed results, unrun checks with reasons, assumptions and remaining risks. Never report unrun tests as passed.
 6. Stop at the assigned issue; do not start the next feature. Commit, push and merge each require explicit owner approval; opening external PRs, publishing releases and deploying also require authorization. Owner reviews before merge.
 
+### Delegation, review and recovery
+
+- For independent subtasks, delegate only when useful. Use at most three concurrent subagents. Define each role, allowed paths and expected evidence before it starts. Keep one writer per worktree.
+- Before a risky change, record the approved baseline and verify recovery in a separate copy.
+- Run the first review in a fresh context without the implementer's verdict. Compare findings with the attempt history in the second review.
+- Stop after two unsuccessful fixes for the same cause and reassess with the owner. Preserve all existing approval boundaries.
+
+See [AI-001](docs/engineering/AI-001.md) for the workflow, handoff template and limits of the recovery drill.
+
 ## Unity
 
 - Pure domain rules should be testable without a scene; networking transports and presentation depend on interfaces where useful. Keep authoritative logic separate from shared simulation and client UI.
