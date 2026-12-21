@@ -6,6 +6,8 @@ Kontrola potvrdila **49 z 50 kritérií** a všetkých päť bodov zadania na Gi
 Pri AC-50 ostáva stav **NOT VERIFIED**. Vlastník schválil odklad praktickej
 skúšky v Dockeri na [BOOT-006](../ROADMAP.md) podľa
 [ADR-0001](../adr/ADR-0001-rootless-podman-local-development.md).
+Následné praktické overenie AC-50 na Dockeri dokumentuje
+[BOOT-006](BOOT-006.md). Výsledky nižšie zachytávajú stav pri BOOT-005.
 Kontrola nezistila chybu, ktorá by bránila príprave zmien na staging.
 Samotný staging vyžaduje samostatné schválenie vlastníka.
 

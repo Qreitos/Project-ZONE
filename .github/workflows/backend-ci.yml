@@ -49,7 +49,16 @@ jobs:
           "${compose[@]}" config -q
           trap '"${compose[@]}" down --volumes' EXIT
           "${compose[@]}" up -d --wait --wait-timeout 90 postgres
-          version=$("${compose[@]}" exec -T postgres psql -XAt -U zone_dev -d zone_dev -c 'SHOW server_version_num')
+          # The temporary server during image initialization only accepts Unix sockets.
+          deadline=$((SECONDS + 30))
+          until version=$(PGPASSWORD="$ZONE_DB_PASSWORD" PGCONNECT_TIMEOUT=2 \
+            psql -XAtw -h 127.0.0.1 -p 15432 -U zone_dev -d zone_dev -c 'SHOW server_version_num'); do
+            if (( SECONDS >= deadline )); then
+              echo "PostgreSQL TCP readiness timed out" >&2
+              exit 1
+            fi
+            sleep 1
+          done
           test "$version" = 180007
           echo "PostgreSQL $version ready"
 

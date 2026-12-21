@@ -6,6 +6,12 @@ Lokálne používame rootless Podman. Kompatibilitu s Dockerom dokladá úspešn
 beh [Backend CI](https://github.com/Qreitos/Project-ZONE/actions/workflows/backend-ci.yml)
 pre kontrolovanú revíziu.
 
+[Prvý beh PR #13](https://github.com/Qreitos/Project-ZONE/actions/runs/50826755542)
+overil Docker Compose, SQL z kontajnera a Testcontainers. Po nezávislej
+kontrole sme presunuli SQL skúšku na publikovaný TCP port, aby dočasná
+inštancia počas inicializácie nemohla predčasne potvrdiť pripravenosť.
+Pri kontrole výsledku použi beh pre aktuálny commit [PR #13](https://github.com/Qreitos/Project-ZONE/pull/13/checks).
+
 ## Opakovanie lokálnych kontrol
 
 1. Na Fedore spusti oba režimy Unity podľa [README](../../README.md).
@@ -42,7 +48,7 @@ tajomstvá ani prístup k vývojovej databáze.
 
 | Kontrola | Dôkaz úspechu |
 | --- | --- |
-| Docker Compose | Platná konfigurácia, zdravá služba a SQL odpoveď `180007` pre PostgreSQL 18.7. Po skončení kroku sa odstráni iba projekt daného behu vrátane jeho zväzku. |
+| Docker Compose | Platná konfigurácia, zdravá služba a SQL odpoveď `180007` cez `127.0.0.1:15432` pre PostgreSQL 18.7. Po skončení kroku sa odstráni iba projekt daného behu vrátane jeho zväzku. |
 | Kontrola reportov | Syntetické testy overujú aj chýbajúci report, prázdnu sadu, chyby, preskočenie, chýbajúci balík a zachovanie chyby Mavenu. |
 | Maven Wrapper | JDK 25 a `./mvnw -B -ntp clean verify` vrátane JUnit Jupiter 6, REST Assured, Flyway a PostgreSQL Testcontainers. Každá testovacia databáza používa vlastné pripojenie. Ryuk používa predvolené nastavenia. |
 | Výsledok | Samostatné počty Surefire a Failsafe, všetky povinné metódy vrátane 11 prípadov neplatnej konfigurácie a prítomný Quarkus fast-jar. |
