@@ -14,7 +14,7 @@ Schválený technologický stack je záväzný podľa TDD. Rozšírenia ako pois
 ## 2. Pravidlá realizácie
 
 - Jeden issue = jeden ohraničený prírastok s akceptačnými kritériami; ak riadok predstavuje viac práce, rozdelí sa na menšie issues pred implementáciou.
-- GitHub Flow, vetva na úlohu, relevantné testy, code review, commit/push/merge iba po explicitnom schválení vlastníkom. Pri zložitej zmene najprv plán.
+- GitHub Flow, vetva na úlohu, relevantné testy a kontrola zmien. Koordinátor môže pokračovať až po otvorenie PR podľa [AI-003](../AGENTS.md#ai-003-task-permissions). Každé zlúčenie schvaľuje vlastník. Pri zložitej zmene najprv plán.
 - Závislosti v tabuľkách sú tvrdé vstupné podmienky alebo predchádzajúce výsledky. Súbežné úlohy možno riešiť len s oddeleným scope/checkoutom. Jeden vývojár nech začína sekvenčne.
 - Testovať lokálne na Fedore a Windows, pravidelne ukladať pozorované merania. Neoznačiť míľnik ako splnený, ak kritický test zlyhal alebo neprebehol. Každý exit gate schvaľuje vlastník.
 - Bez skutočnej dostupnosti pracovných hodín a prvých meraní neuvádzať záväzný termín. Po M1 zmieriť rozsah a odhad podľa pozorovanej rýchlosti. Meranie progress podľa exit gates, nie počtu riadkov kódu.
