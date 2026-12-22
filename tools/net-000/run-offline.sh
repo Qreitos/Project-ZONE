@@ -8,8 +8,15 @@ editor="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/6000.7.1f1/Editor/Unity}"
 shift
 targets=(LinuxClient LinuxServer WindowsClient)
 compatibility=0
+import_only=0
 for option in "$@"; do
   case "$option" in
+    --import-only)
+      if (( $# != 1 )); then
+        echo "--import-only takes no other options" >&2
+        exit 1
+      fi
+      import_only=1 ;;
     --tests-only) targets=() ;;
     --unity-67-compat) compatibility=1 ;;
     *) echo "Unknown option" >&2; exit 1 ;;
@@ -17,11 +24,11 @@ for option in "$@"; do
 done
 test -x "$editor"
 test -f "$sdk"
-if (( compatibility )); then
-  test "$(timeout 15 "$editor" -version)" = 6000.7.1f1 || {
-    echo "Compatibility mode requires Unity 6000.7.1f1" >&2
+if (( compatibility || import_only )); then
+  if ! version=$(timeout 15 "$editor" -version) || [[ $version != 6000.7.1f1 ]]; then
+    echo "This check requires Unity 6000.7.1f1" >&2
     exit 1
-  }
+  fi
 fi
 cd "$root"
 mkdir -p artifacts/NET-000
@@ -35,6 +42,37 @@ project="$out/game"
 mkdir "$out/Logs" "$out/TestResults"
 unset PHOTON_FUSION_APP_ID PHOTON_VOICE_APP_ID NET000_ROOM
 logs=()
+
+check_logs() {
+  local issues=0 log stdout pattern
+  for log in "$@"; do
+    stdout="${log%.log}.stdout"
+    if [[ ! -s "$log" || ! -r "$log" || ! -f "$stdout" || ! -r "$stdout" ]]; then
+      echo "Missing or unreadable logs for $log" >&2
+      exit 1
+    fi
+    pattern='has not been weaved|LayerCollisionMatrixGUI2D.Draw|Exception:'
+    pattern+='|Asset file already exists at|Failed to load a newly created asset|^Aborting batchmode'
+    pattern+='|No script asset for '
+    if grep -F 'Error: write EPIPE' "$log" "$stdout" >/dev/null; then
+      if grep -F 'Error: write EPIPE' "$stdout" >/dev/null ||
+          ! awk '/Shut down UDS service system complete/ {stopped=1}
+                 /Error: write EPIPE/ && !stopped {exit 1}' "$log"; then
+        echo "EPIPE outside confirmed shutdown in $log or $stdout" >&2
+        issues=2
+      else
+        echo "UPM EPIPE after UDS shutdown in $log" >&2
+      fi
+    fi
+    if grep -E "$pattern" "$log" "$stdout" >/dev/null; then
+      echo "Review SDK or runtime errors in $log and $stdout" >&2
+      issues=2
+    else
+      test "$?" -eq 1
+    fi
+  done
+  return "$issues"
+}
 
 run_editor() {
   local name=$1
@@ -77,23 +115,42 @@ settings = {
 CONFIG
 fi
 run_editor import-fusion -nographics -quit -importPackage "$sdk"
-if (( compatibility )); then
+if (( import_only )); then
+  # The Editor may exit successfully even if SDK initialization threw exceptions.
+  check_logs "${logs[@]}"
+  grep -Eq '^Unity Editor version: +6000\.7\.1f1 ' "$out/Logs/import-fusion.log"
+  grep -Fq 'Batchmode quit successfully invoked' "$out/Logs/import-fusion.log"
+elif (( compatibility )); then
   grep -Eq '^Unity Editor version: +6000\.7\.1f1 ' "$out/Logs/import-fusion.log"
   grep -Fq 'ZONE NET000 Fusion settings checked after import' "$out/Logs/import-fusion.log"
 fi
 test -s "$project/Assets/Photon/Fusion/Resources/PhotonAppSettings.asset"
-test -f "$project/Assets/Photon/Fusion/Assemblies/Fusion.Runtime.dll"
-python3 - "$project" <<'PY'
+test -s "$project/Assets/Photon/Fusion/Assemblies/Fusion.Runtime.dll"
+python3 - "$project" "$import_only" <<'PY'
 import json
 from pathlib import Path
 import sys
 
+
+def reject_constant(value):
+    sys.exit(f"Non-standard JSON constant: {value}")
+
+
 project = Path(sys.argv[1])
-# Configure the weaver before Unity compiles the Voice package for the first time.
 config = project / "Assets/Photon/Fusion/Resources/NetworkProjectConfig.fusion"
-settings = json.loads(config.read_text(encoding="utf-8-sig"))
-if "PhotonVoice.Fusion" not in settings["AssembliesToWeave"]:
-    settings["AssembliesToWeave"].append("PhotonVoice.Fusion")
+settings = json.loads(config.read_text(encoding="utf-8-sig"), parse_constant=reject_constant)
+if not isinstance(settings, dict) or settings.get("TypeId") != "NetworkProjectConfig":
+    sys.exit("Unexpected Fusion configuration type")
+assemblies = settings.get("AssembliesToWeave")
+if not isinstance(assemblies, list) or not assemblies or not all(
+        isinstance(name, str) and name.strip() for name in assemblies):
+    sys.exit("Invalid Fusion AssembliesToWeave")
+if sys.argv[2] == "1":
+    sys.exit(0)
+
+# Configure the weaver before Unity compiles Voice for the first time.
+if "PhotonVoice.Fusion" not in assemblies:
+    assemblies.append("PhotonVoice.Fusion")
     config.write_text(json.dumps(settings, indent=4) + "\n")
 
 path = project / "Packages/manifest.json"
@@ -102,6 +159,10 @@ manifest["dependencies"]["com.photonengine.voice-fusion"] = (
     "https://github.com/Photon-Server/Photon-UPM.git#1b93daae7984009cedc51f761a198d145fcf44ad")
 path.write_text(json.dumps(manifest, indent=2) + "\n")
 PY
+if (( import_only )); then
+  echo "Original Fusion import passed. Voice, tests and builds were not run."
+  exit 0
+fi
 
 profiles=Assets/Settings/BuildProfiles
 for mode in EditMode PlayMode; do
@@ -175,31 +236,4 @@ for target in "${targets[@]}"; do
   grep -q '^ZONE NET000 passed' "$log"
 done
 
-issues=0
-for log in "${logs[@]}"; do
-  stdout="${log%.log}.stdout"
-  if [[ ! -s "$log" || ! -r "$log" || ! -f "$stdout" || ! -r "$stdout" ]]; then
-    echo "Missing or unreadable logs for $log" >&2
-    exit 1
-  fi
-  pattern='has not been weaved|LayerCollisionMatrixGUI2D.Draw|Exception:'
-  pattern+='|Asset file already exists at|Failed to load a newly created asset|^Aborting batchmode'
-  pattern+='|No script asset for '
-  if grep -F 'Error: write EPIPE' "$log" "$stdout" >/dev/null; then
-    if grep -F 'Error: write EPIPE' "$stdout" >/dev/null ||
-        ! awk '/Shut down UDS service system complete/ {stopped=1}
-               /Error: write EPIPE/ && !stopped {exit 1}' "$log"; then
-      echo "EPIPE outside confirmed shutdown in $log or $stdout" >&2
-      issues=2
-    else
-      echo "UPM EPIPE after UDS shutdown in $log" >&2
-    fi
-  fi
-  if grep -E "$pattern" "$log" "$stdout" >/dev/null; then
-    echo "Review SDK or runtime errors in $log and $stdout" >&2
-    issues=2
-  else
-    test "$?" -eq 1
-  fi
-done
-exit "$issues"
+check_logs "${logs[@]}"
