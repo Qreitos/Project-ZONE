@@ -139,6 +139,9 @@ else:
             "ClientLoadsLobbyAndOpensSharedCity"],
         "Net000.Tests.EditorImportTests": [
             "FusionSettingsAreImportedAndLayerMatrixIsBound", "VoiceIntegrationAndNetworkObjectWereWeaved"],
+        "Net000.Tests.InspectorTests": [
+            "FusionMenusSelectImportedSettings", "FusionMatrixDrawerTogglesAndRestoresPair",
+            "FusionUnityInternalMatrixDrawCompletesRepaint"],
         "Net000.Tests.FusionTests": [
             "MapIdentityDoesNotDependOnBuildIndex", "SinglePlayerRunnerActuallyAdvancesAtConfiguredRate",
             "SyntheticAdmissionRejectsWrongBindingsAndExpiry", "SyntheticConcurrentAttemptsAndReconnectKeepOneLoadout"],
@@ -181,6 +184,7 @@ for log in "${logs[@]}"; do
   fi
   pattern='has not been weaved|LayerCollisionMatrixGUI2D.Draw|Exception:'
   pattern+='|Asset file already exists at|Failed to load a newly created asset|^Aborting batchmode'
+  pattern+='|No script asset for '
   if grep -F 'Error: write EPIPE' "$log" "$stdout" >/dev/null; then
     if grep -F 'Error: write EPIPE' "$stdout" >/dev/null ||
         ! awk '/Shut down UDS service system complete/ {stopped=1}
