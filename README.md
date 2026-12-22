@@ -138,8 +138,12 @@ patria iba zástupné hodnoty. Pred stagingom skontroluj konkrétne cesty
 a obsah zmien. Pravidlá [.gitignore](.gitignore) nekontrolujú obsah súborov.
 
 Používame GitHub Flow so samostatnou vetvou pre každú úlohu a kontrolou
-zmien pred zlúčením. Commit, push a merge vyžadujú samostatné schválenie
-vlastníka. [Backend CI](.github/workflows/backend-ci.yml) overuje zmeny
+zmien pred zlúčením. Podľa [AI-003](AGENTS.md#ai-003-task-permissions)
+môže koordinátor pri zadanej implementácii vytvoriť vetvu, vykonať kontroly,
+pripraviť commit, odoslať vetvu do repozitára projektu a otvoriť PR bez ďalších
+potvrdení. Každé zlúčenie schvaľuje vlastník po kontrole PR.
+
+[Backend CI](.github/workflows/backend-ci.yml) overuje zmeny
 backendu, kontraktov, Compose a samotného workflow pri PR aj pri odoslaní
 do `main`. Unity testujeme lokálne. Overenie licencie a podpory GameCI
 zostáva samostatnou úlohou.

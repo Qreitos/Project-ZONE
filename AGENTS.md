@@ -1,6 +1,6 @@
 # AGENTS.md — Approved project working agreements
 
-This repository is for an original PC 3D hardcore PvPvE survival extraction FPS set in fictional post-apocalyptic Slovak locations. The owner approved these working agreements on 17 December 2026. Verify repository setup and tool availability before using the proposed paths and commands. Do not copy proprietary game assets or designs.
+This repository is for an original PC 3D hardcore PvPvE survival extraction FPS set in fictional post-apocalyptic Slovak locations. The owner approved these working agreements on 17 December 2026 and the AI-003 workflow on 21 December 2026. Verify repository setup and tool availability before using the proposed paths and commands. Do not copy proprietary game assets or designs.
 
 ## Sources of truth
 
@@ -23,11 +23,18 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 ## Work on one issue at a time
 
 1. Inspect git status and relevant files, user edits, test tooling and acceptance criteria. For consequential architecture/contract/schema changes or unclear requirements, propose a plan and obtain approval first.
-2. Use a short feature/fix branch authorized by the owner. Never implement directly on main. Preserve unrelated work. If concurrent work is needed, use separate authorized branches/worktrees and avoid overlapping changes.
+2. Create a short feature/fix branch for the assigned change. Never implement directly on main. Preserve unrelated work. If concurrent work is needed, use separate authorized branches/worktrees and avoid overlapping changes.
 3. Make the smallest coherent changes that satisfy the task. Reuse existing patterns; no speculative frameworks, unrelated formatting or surprise dependency upgrades. Ask before adding production dependencies or changing approved architecture, public contracts, major schema assumptions, or scope.
 4. Write tests alongside code; for regressions reproduce the defect first where practical. Do not weaken tests to make failures disappear. Update contract fixtures on both sides when needed.
 5. Run relevant checks and inspect the diff. Report changed files, commands actually executed and observed results, unrun checks with reasons, assumptions and remaining risks. Never report unrun tests as passed.
-6. Stop at the assigned issue; do not start the next feature. Commit, push and merge each require explicit owner approval; opening external PRs, publishing releases and deploying also require authorization. Owner reviews before merge.
+6. Follow the AI-003 permissions below. Stop at the assigned issue and report the result, including the PR link or any blocker.
+
+### AI-003 task permissions
+
+- For an assigned implementation task, proceed without repeated confirmation through project file inspection and edits, checkpoints, implementation, subagent delegation, tests, builds, review and fixes. Respect narrower instructions such as read-only requests.
+- The coordinator may create the task branch and worktree, stage only reviewed task changes, inspect the staged diff, commit, push that feature/fix branch to the verified Project ZONE origin and open a PR against main in this repository. No separate owner prompt is needed for these steps. Check the full branch diff before publishing. Preserve unrelated work, including pre-existing staged changes.
+- The owner reviews the PR and explicitly approves every merge, including merges into main. Do not enable auto-merge. Keep existing approval requirements for scope, architecture, contracts, schema and production dependencies. Ask before destructive operations, paid services, releases, deployments and other external operations outside the approved task permissions.
+- These permissions do not override the sandbox, managed policies or verification requirements. If a command is denied, use a permitted alternative or report the blocker.
 
 ### Delegation, review and recovery
 
