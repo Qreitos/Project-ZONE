@@ -1,0 +1,5 @@
+{
+  "name": "Net000.Probe",
+  "references": ["Fusion.Unity", "Photon.Realtime", "PhotonVoice.API", "PhotonVoice.Fusion"],
+  "autoReferenced": false
+}
