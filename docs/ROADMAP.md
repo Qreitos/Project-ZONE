@@ -3,7 +3,7 @@
 **Verzia:** 1.0 – východiskový plán; poradie a detaily validovať s používateľom pri implementácii  
 **Dátum:** 17.12.2026  
 **Zdroje:** GDD v1.3, TDD v1.0, schválené AGENTS.md  
-**Stav:** plán, nie vykonané úlohy. ID nižšie nie sú vytvorené GitHub Issues. Žiadna inštalácia, build, commit ani test zatiaľ neprebehol v používateľovom lokálnom repozitári.
+**Stav:** Plán realizácie. Skutočné výsledky uvádzame v [technických overeniach](README.md) a v príslušných úlohách GitHub. Sieť a hlas aktualizované 22.12.2026 podľa [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md).
 
 ## 1. Cieľ a hranice
 
@@ -32,27 +32,34 @@ Závislosti: používateľov lokálny checkout, Unity Hub už nainštalovaný, p
 | BOOT-005 | Java/Quarkus a PostgreSQL toolchain | BOOT-001, BOOT-003 | Java 25, Maven Wrapper/Quarkus 3.40 BOM, PostgreSQL 18.7 s digestom, Rootless Podman a Podman Compose smoke, izolované Testcontainers cez používateľský socket, bezpečný cleanup, oddelené dev/test |
 | BOOT-006 | Test foundation a backend CI | BOOT-004, BOOT-005 | EditMode/PlayMode smoke, JUnit Jupiter 6/Testcontainers a GitHub Actions backend vrátane overenia Docker kompatibility; GameCI licenčný test zatiaľ oddelený |
 | RISK-001 | Steamworks onboarding/spike | BOOT-004, BOOT-005 | Stav AppID/partner oprávnení, wrapper Windows/Linux overený alebo blok zdokumentovaný; izolovaný test adapter, žiadny produkčný bypass |
-| RISK-002 | Opus capture/codec/playback spike | BOOT-004 | Lokálne audio encode/decode, latency/CPU, Windows/Linux, plugin licencia a verzie navrhnuté na schválenie |
-| RISK-003 | Bezpečný game transport spike | BOOT-004 | Kandidát s autentifikáciou servera, integritou, šifrovaním a unreliable/reliable; compatibility, MTU, latency; dokumentovaný blocker ak nefunguje |
+| RISK-002 | Photon Voice 2 a Opus | BOOT-004 | Zachytávanie, kódovanie a prehrávanie na Windows a Linuxe, latencia, CPU, licencia, verzie SDK a možnosti vynútenia oprávnení pred doručením. Overiť spracovanie zvuku u poskytovateľa bez nahrávania a prepisu |
+| RISK-003 | Ochrana prenosu vo Fusion | BOOT-004 | Overiť identitu prideleného servera, integritu, šifrovanie a ochranu pred opakovaním správ, spoľahlivý aj nespoľahlivý prenos, kompatibilitu, MTU a latenciu. Zdokumentovať prekážky |
 
 Gate M0: čistý checkout, spustiteľný URP editor na Fedore, otvorenie projektu na Windows, build smoke a test tooling. RISK-001–003 sú časne spustené samostatné rizikové úlohy; ich spike report sa vyhodnotí M1, produkčné blokery ostávajú explicitne otvorené. GameCI je schválený postup, ale Unity hosted run až po licenčnom a 6.7 overení.
 
 ## 4. M1 – multiplayer walking skeleton
 
-Malá testovacia greybox scéna, nie hotová mapa. Lokálne izolované testy s dev tickety bez reálnych údajov.
+Použiť skúšobnú scénu a izolované vývojové lístky bez reálnych údajov.
+[NET-000](engineering/NET-000.md) zaznamenáva aj otvorené skúšky z
+[úlohy #14](https://github.com/Qreitos/Project-ZONE/issues/14).
+Pre NET-001 je vstupnou podmienkou časť NET-000 týkajúca sa kompatibility SDK.
+Dôkazy zo skutočnej siete a hlasu postupne doplnia úlohy priradené
+v [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md). Každé kritérium ostáva
+otvorené až do preukázania výsledku.
 
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
-| NET-001 | FishNet a assemblies/bootstrap | BOOT-004, BOOT-006 | Klient a samostatný Linux server sa spustia, 2 pripojenia, oddelená client/server cesta, 30 Hz |
+| NET-000 | Izolované skúšky Photon | BOOT-006 | Pred integráciou vyriešiť chyby čistého importu v Unity 6.7, overiť spracovanie `PhotonVoice.Fusion` a kompatibilné verzie. Zaznamenať aj zlyhané a neoverené kritériá F1–F5 a V1–V6 |
+| NET-001 | Fusion 2, oddelený štart servera a klientov | BOOT-004, BOOT-006, NET-000 (kompatibilita SDK) | V testovacej aplikácii Fusion Linux server v `GameMode.Server` pri 30 Hz pripojí klientov Linux a Windows v `GameMode.Client`. Overiť spoločnú mapu podľa cesty pri rôznych indexoch, synchronizáciu objektu a odmietnutie neplatného vývojového lístka pred replikáciou |
 | NET-002 | CharacterController, vstupy, kamera | NET-001 | Chôdza, beh, šprint, prikrčenie a základ kolízií; lokálny stav testovateľný |
-| NET-003 | Predikcia/reconcile/interpolácia | NET-002 | Dva klienty vidia pohyb, vlastný pohyb reaguje bez čakania na RTT, korekcie a 2-tick interpolácia merané |
+| NET-003 | Predikcia, korekcie a interpolácia vo Fusion | NET-002 | Dva klienty vidia pohyb, vlastný pohyb reaguje bez čakania na RTT, korekcie a 2-tick interpolácia merané |
 | NET-004 | Autoritatívna interakcia/loot fixture | NET-001, NET-003 | Dva súbežné pokusy o jeden predmet: práve jeden úspech, odmietnutý neplatný dosah |
 | NET-005 | Základný serverový projektil a zdravotný fixture | NET-003 | Server rozhoduje o zásahu a smrti, klient predikuje efekty, žiadna duplicitná spotreba/poškodenie |
 | NET-006 | Statická extrakcia a lifecycle spike | NET-004, NET-005 | Dve testovacie postavy ukončia reláciu, death/extract stav je autoritatívny |
 | NET-007 | Network impairment a profiling | NET-003, NET-006 | Baseline RTT/jitter/loss, tick time, correction a bandwidth; Linux/Windows porovnanie, kritické regresie zachytené |
-| NET-008 | Protokol, relevance a verzie | NET-003, NET-004 | Reject nekompatibilných buildov, distance/zone observer, súkromné dáta nedostáva cudzí klient |
+| NET-008 | Protokol, relevance a verzie | NET-003, NET-004 | Reject nekompatibilných buildov, overiť skutočne prijaté objekty pri zmene vzdialenosti a zóny aj zánik viditeľnosti, súkromné dáta nedostáva cudzí klient |
 
-Gate M1: 2 klienti a samostatný Linux server, pohyb, výstrel, predmet, smrť/extrakcia, sieťová baseline. Ďalšia etapa až po posúdení technických rizík (Steam, Opus, transport). Nevyžaduje sa ešte hotový loot/ekonomika ani historická balistika.
+Gate M1: 2 klienti a samostatný Linux server, pohyb, výstrel, predmet, smrť/extrakcia, sieťová baseline. Ďalšia etapa až po posúdení technických rizík (Steam, Photon Voice 2 s Opus, transport Fusion). Nevyžaduje sa ešte hotový loot/ekonomika ani historická balistika.
 
 ## 5. M2 – backend, autentifikácia a perzistencia
 
@@ -68,7 +75,7 @@ Gate M1: 2 klienti a samostatný Linux server, pohyb, výstrel, predmet, smrť/e
 | EXP-001 | Rezervácia loadoutu a join ticket | INV-003, AUTH-002 | Atomická rezervácia, 1 aktívna účasť, expirujúci jednorazový ticket, concurrent redeem |
 | EXP-002 | Výsledky, custody, idempotencia | EXP-001, NET-006 | Extraction/death, predmet prenesený A→B, retry správny výsledok, žiadne duplikácie |
 | EXP-003 | Checkpointy, outbox, fencing, odpojenie | EXP-002 | Durable výsledok, retry po výpadku, stará server epoch nemôže zapisovať, recovery policy najprv schváliť |
-| AUTH-003 | FishNet autentifikácia a bezpečný reconnect lifecycle | EXP-001, AUTH-002, NET-001, RISK-003 | Pred spawnom autorizácia, samostatné reconnect tickety, single active connection epoch; plný rejoin podľa schválenej gameplay politiky |
+| AUTH-003 | Autorizácia vo Fusion a bezpečné opätovné pripojenie | EXP-001, AUTH-002, NET-001, RISK-003 | Pred vytvorením postavy a replikáciou server overí a spotrebuje lístok cez Quarkus. Overiť cudzí, expirovaný a opakovaný lístok, samostatný lístok na návrat a jedinú aktívnu generáciu spojenia bez duplikácie výbavy. Plný návrat podľa schválenej hernej politiky |
 | API-003 | Security a E2E backend test suite | EXP-003, AUTH-003 | Neplatný token, súbeh, replay, DB restart, invarianty a coverage gate pre kritické moduly |
 
 Gate M2: hráčsky profil, sklad, rezervácia a vysporiadanie výsledku prežijú reštart; retry a súbehy nespôsobujú duplikáciu. Pri absencii reálneho Steam AppID je stav lokálneho testu jasne označený. Pre internetový test je reálny Steam a secure transport nevyhnutný.
@@ -119,12 +126,12 @@ Gate M5: greybox Zabudnuté mesto s metrom, survival, PvPvE, dynamická extrakci
 
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
-| VOI-001 | Opus transport, jitter buffer, PTT | RISK-002, NET-001 | Audio funguje medzi Windows/Linux, bounded queues, server routing, oddelené PTT, mic controls; žiadne zvukové logovanie |
+| VOI-001 | Photon Voice 2, Opus a oddelené PTT | RISK-002, NET-001 | Overiť prenos aj prehrávanie hlasu v oboch smeroch medzi klientmi Windows a Linux, ohraničené fronty, jitter buffer a ovládanie mikrofónu. Porovnať pravidlá servera s príjmom pred filtrovaním aj pri vlastnom odbere. Oprávnený klient prijíma rámce, nepovolený žiadne. Bez záznamu zvuku |
 | VOI-002 | Lokálny hlas a text | VOI-001, NET-008, MAP-001 | 25 m lokálny hlas, tlmenie a zóny, text serverovo autorizovaný, block/mute |
 | ELE-001 | Radio item, frekvencie, batéria | INV-002, VOI-001 | Server mení zapnutie/spotrebu/frekvenciu, stav itemu sa uloží |
 | VOI-003 | Rádiový routing, rušenie, odpočúvanie | ELE-001, VOI-002 | Dynamický dosah, rovnaký kanál aj medzi cudzími, bez neoprávnených packetov, efekty, lokálna počuteľnosť bez dvojitého prehratia |
 | ELE-002 | PDA, fiktívny hack a AI infekcia | ELE-001, VOI-003, MAP-001 | Stanica odhalí povolené frekvencie, riziko infekcie, rádio/PDA vypnuté, lokálny hlas a papierová mapa/kompas ostanú použiteľné |
-| VOI-004 | NPC noise a lifecycle voice | VOI-003, NPC-001, EXP-005 | Mutant reaguje na herný zvuk reči aj pri rádiovom PTT, smrť/extrakcia ukončí kontakt so živými |
+| VOI-004 | NPC noise a lifecycle voice | VOI-003, NPC-001, EXP-005 | Mutant reaguje na herný zvuk reči aj pri rádiovom PTT, smrť/extrakcia ukončí kontakt so živými. Po zmene generácie staré spojenie nesmie vysielať ani prijímať, nové vyžaduje autorizáciu. Oneskorené rámce starého spojenia sa neprehrajú |
 | ECO-001 | Obchodník a mena | INV-003, UI-001 | Jedna mena, nákup/predaj, dostatočný zostatok, audit a žiadna duplicitná platba |
 | QST-001 | Prvá úloha a komunikačný uzol | EXP-002, ELE-002, MAP-002, ECO-001 | Zbieranie komponentu, individuálne uložené dokončenie, prvý uzol a informácia o budúcom odomykaní mapy |
 | UI-003 | Minimal HUD, health a analógové pomôcky | SUR-002, ELE-002, UI-001 | Stav zdravia v samostatnom okne, papierová mapa a kompas, 720p/1080p čitateľnosť |
@@ -137,9 +144,9 @@ Gate M6: všetky schválené MVP mechaniky sú v základnej podobe integrované;
 |---|---|---|---|
 | QA-001 | E2E matrix kritických scenárov | gates M3–M6, API-003 | Login/loadout/loot/PvPvE/emisia/extract/death/reload, retry, prenos vlastníctva, voice a AI infekcia |
 | QA-002 | Playtest 4–6 hráčov, skupiny do 4 | QA-001 | Kompletná slučka, PvP/PvE, horor a risk/reward; evidence a prioritizovaný bug backlog |
-| QA-003 | Server load test s 12 klientmi | QA-001, NET-007 | 30 Hz tick, p95/p99, bandwidth, NPC a voice; overload a 60 Hz porovnať až po baseline |
+| QA-003 | Záťaž pri 4–6 a potom 12 klientoch | QA-001, NET-007 | 30 Hz, p50/p95/p99, prenosy a latencia pohybu a hlasu, NPC, korekcie. Samostatne merať Fusion a Voice vrátane 12 súčasných vysielačov so syntetickým signálom. Overiť výpadok Photon Cloud pri štarte, počas hry a pri návrate. Preťaženie a 60 Hz porovnať po základnom meraní |
 | PERF-001 | Fedora + Windows performance | QA-001, MAP-003 | 720p/30 FPS notebook, 1080p/60 FPS desktop; merať frame times/1% low, CPU/GPU/RAM; zdokumentovať nedosiahnuté ciele |
-| SEC-001 | Security hardening a abuse test | AUTH-003, VOI-004, API-003, RISK-003 | Overený secure transport, ticket/epoch, rate limits, privacy, server-only anti-cheat, žiadny dev bypass v release, report/ban/admin MFA |
+| SEC-001 | Security hardening a abuse test | AUTH-003, VOI-004, API-003, RISK-003 | Overiť šifrovanie a integritu Fusion a Voice samostatne, identitu servera, lístky, revokáciu hlasu, generácie spojení a nedoručenie pred filtrovaním, rate limits, privacy, server-only anti-cheat, žiadny dev bypass v release, report/ban/admin MFA |
 | OPS-001 | Restore a release smoke | EXP-003, API-003, BOOT-006 | Backup/restore, drain 60-min relácií, migrations, staging isolation, immutable artifacts, rollback/forward fix plán |
 | CI-001 | GameCI build automation | BOOT-006, QA-001 | Licencie a 6.7 overené, EditMode/PlayMode, build Windows/Linux client + Linux dedicated, test reports; pri blokovaní zdokumentovaný lokálny postup |
 | QA-004 | MVP acceptance a triage | QA-002, QA-003, PERF-001, QA-001 | Vlastník schváli scope a výsledky; kritické chyby otvorené znamenajú gate nesplnený |
@@ -152,7 +159,7 @@ Gate M7: uzavretý greybox MVP overený 4–6 hráčmi a 12-load testom; dosiahn
 |---|---|---|---|
 | REL-001 | Steamworks reálny test a entitlement | AUTH-001, RISK-001 | Vlastný AppID, bezpečné overenie ticketu/ownership, test Windows/Linux |
 | REL-002 | SteamPipe klientské depoty, private branch | CI-001, REL-001 | Build upload na internú vetvu po schválení; žiadny serverový depot ani set-live verejnej verzie |
-| REL-003 | VPS staging deployment | SEC-001, OPS-001, QA-004 | Schválený hosting a náklady, secure transport, service credentials, firewall, oddelené DB, monitoring, restore; manuálne schválenie |
+| REL-003 | VPS staging deployment | SEC-001, OPS-001, QA-004 | Schválený hosting a náklady podľa meraní pre server, backend, Fusion a Voice, bezpečný prenos, service credentials, firewall, oddelené DB, monitoring, restore; manuálne schválenie |
 | REL-004 | Uzavretý internetový playtest | REL-002, REL-003, QA-004 | Oprávnení testeri 4–6, stabilita a load test; zber feedbacku bez hlasových nahrávok, incident response |
 
 Gate M8: prechod na verejnú alfu nie je automatický. Vyžaduje samostatné schválenie vlastníka, funkčný Steam, overenú bezpečnosť, prevádzku/moderáciu a náklady. Iba serverový anti-cheat; žiadny externý ani vlastný kernel driver.
@@ -161,7 +168,7 @@ Gate M8: prechod na verejnú alfu nie je automatický. Vyžaduje samostatné sch
 
 M0 → M1 → M2 → M3 → M4/M5 → M6 → M7 → M8.
 
-RISK-001 (Steam) a RISK-002 (Opus) a RISK-003 (secure transport) začínajú časne v M0/M1; ich produkčné potvrdenie blokuje súvisiace funkcie a verejný test, nie každú lokálnu úlohu. MAP-001 môže začať po M1/NPC-001 ako malá schválená paralelná úloha. Konkrétne zmeny komplexných systémov najprv rozplánovať, napr. INV-002 na grid, stacking, slots a fixtures.
+RISK-001 (Steam), RISK-002 (Voice 2 s Opus) a RISK-003 (ochrana prenosu Fusion) začínajú časne v M0/M1; ich produkčné potvrdenie blokuje súvisiace funkcie a verejný test, nie každú lokálnu úlohu. MAP-001 môže začať po M1/NPC-001 ako malá schválená paralelná úloha. Konkrétne zmeny komplexných systémov najprv rozplánovať, napr. INV-002 na grid, stacking, slots a fixtures.
 
 Rozsah je ambiciózny pre solo vývojára. Bez kalendárneho odhadu: prvý praktický míľnik je M1, prvý preukázateľne hrateľný perzistentný loop je M3; až po ňom pridávame šírku obsahu. Prioritizovať kvalitu a testy pred počtom funkcií. Zmenšenie schváleného MVP výlučne po dohode s vlastníkom.
 

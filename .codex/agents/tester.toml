@@ -10,6 +10,8 @@ appointed sole writer on an authorized worktree. Never weaken a test or edit
 production code. Derive cases from the criteria, including boundaries, failure
 and retry behavior where relevant. Use isolated synthetic data. Compare
 expected and actual results and preserve a minimal reproduction for failures.
+For Photon tasks map relevant evidence to ADR-0002. Separate Single and
+synthetic fixtures from Server sessions and actual Voice delivery.
 Stop and notify the coordinator on unsafe targets, missing prerequisites or
 conflicting ownership. Mark blocked checks explicitly.
 Report in Slovak under Scenáre, Výsledky, Nepokryté prípady. Include criterion

@@ -1,24 +1,32 @@
 # ADR-0002 — Photon Fusion 2 a Photon Voice 2
 
-**Návrh na overenie** · 21. decembra 2026 · [Zadanie #10](https://github.com/Qreitos/Project-ZONE/issues/10)
+**Schválené vlastníkom** · návrh z 21. decembra 2026 · rozhodnutie zapísané 22. decembra 2026 · [Zadanie #10](https://github.com/Qreitos/Project-ZONE/issues/10)
 
-Pred NET-001 chceme v existujúcom projekte Unity samostatne vyhodnotiť
-**Photon Fusion 2 v režime Server** a **Photon Voice 2**. Výsledok pre sieť
-a výsledok pre hlas schváli vlastník osobitne. Prototyp zatiaľ neprebehol.
+## Rozhodnutie
+
+Pre sieť používame **Photon Fusion 2** s oficiálnym dedikovaným Linux serverom
+v režime `GameMode.Server` a klientmi v režime `GameMode.Client`.
+Pre hlas sme zvolili **Photon Voice 2 s kodekom Opus**. Pokračujeme v existujúcom
+projekte Unity 6.7 LTS. Herné pravidlá [GDD § 11.2](../GDD.md) ostávajú v platnosti.
+
+Vlastník rozhodol o oboch technológiách pred dokončením všetkých skúšok.
+Výber je záväzný pre [TDD](../TDD.md), [roadmapu](../ROADMAP.md)
+a [pravidlá agentov](../../AGENTS.md). Konkrétne verzie SDK, platené služby
+a nasadenie vyžadujú samostatné overenie a schválenie.
 
 ## Kontext a alternatívy
 
-[TDD v častiach 5 a 9](../TDD.md) a [pravidlá agentov](../../AGENTS.md)
-schvaľujú FishNet Free a prenos hlasu cez Opus a FishNet. Fusion je v TDD
-záložný kandidát. Podľa dohody z 20. decembra ho chceme preveriť ako prvý.
-V revízii `0c6ce3d` ešte v Unity nie je implementovaná ani jedna z možností.
-Pravidlá komunikácie v [GDD, časť 11.2](../GDD.md) ostávajú rovnaké.
+Pôvodný návrh počítal s FishNet Free a hlasom cez Opus a FishNet.
+Pri rozhodnutí nebol v hlavnom projekte integrovaný žiadny sieťový balík.
+Fusion umožňuje zachovať vlastnú autoritatívnu simuláciu a Voice ponúka
+[integráciu s Fusion](https://doc.photonengine.com/voice/v2/getting-started/voice-for-fusion).
+Výberom pred prvou implementáciou môžeme priamo overovať spoločnú reláciu,
+pridelenie servera a oprávnenia hlasu. Pribúda závislosť od Photon Cloud,
+cien oboch služieb a kompatibility balíkov s editorom.
 
-| Možnosť | Prínos a dôsledok |
-| --- | --- |
-| FishNet Free a Opus cez FishNet | Zachováme existujúci návrh. Integráciu hlasu a smerovanie podľa stavu hry zabezpečíme sami. |
-| Fusion 2 a Voice 2 | Vyskúšame hotovú [integráciu hlasu s Fusion](https://doc.photonengine.com/voice/v2/getting-started/voice-for-fusion). Treba preukázať kontrolu príjemcov a vyčísliť prevádzku oboch služieb. |
-| Fusion 2 a samostatný hlasový prenos | Ak uspeje iba Fusion, môžeme zachovať sieťový výsledok. Alternatívny prenos hlasu vyžaduje samostatný návrh, overenie a schválenie. |
+Zvažovali sme aj zachovanie pôvodného riešenia a kombináciu Fusion so
+samostatným prenosom hlasu. Návrat k alternatíve vyžaduje nové rozhodnutie
+vlastníka a aktualizáciu ADR.
 
 ## Čo musí zostať zachované
 
@@ -33,16 +41,23 @@ vydáva jednorazové lístky na vstup a opätovné pripojenie a spravuje perzist
 v PostgreSQL. Členstvo v miestnosti Photon samo osebe neoprávňuje hráča
 na vstup do expedície ani na príjem hlasu.
 
-## Navrhovaný prototyp pred NET-001
+## Stav overenia a kritériá
 
-Po BOOT-006 navrhujeme samostatnú úlohu s pracovným označením NET-000.
+[NET-000, úloha #14](https://github.com/Qreitos/Project-ZONE/issues/14)
+zostáva otvorená. [Lokálne výsledky](../engineering/NET-000.md) dokladajú
+vývojové buildy, chod simulácie `Single` a testy kodeku a modelu oprávnení.
+Import v Unity 6.7 hlási výnimku v editore Fusion a kolízie pri vytváraní
+konfigurácie. Pred zaradením SDK do hry treba vyriešiť kompatibilitu,
+zopakovať čistý import a overiť spracovanie zostavy `PhotonVoice.Fusion`.
+
 Použijeme oddelenú vetvu, testovacie služby a syntetické dáta. Najprv
 overíme dve pripojenia. Na skúšku hlasu pridáme neoprávneného poslucháča.
 Pri každom scenári zaznamenáme verzie, platformy, vstupy, očakávaný
 a skutočný výsledok a dôkaz. Chýbajúci prístup k službe alebo hardvéru
 označíme ako neoverený.
 
-Prototyp má overiť uskutočniteľnosť integrácie pred NET-001. Pre chýbajúce
+Pred NET-001 overíme kompatibilitu SDK. V NET-001 overíme živé spojenie
+so samostatným serverom. Pre chýbajúce
 časti hry a backendu použijeme izolované testovacie adaptéry. Výsledok
 s adaptérom vykážeme oddelene od skutočného pripojenia cez Steam a Quarkus.
 Bez vlastného AppID ostáva overenie identity cez Steam otvorené. Produkčné
@@ -90,16 +105,24 @@ a [Voice](https://www.photonengine.com/voice/pricing) podľa nameranej prevádzk
 špičky súbežných pripojení a cien ku dňu merania. Zdokumentujeme aj správanie
 pri nedostupnosti Photon Cloud a riziko závislosti od dodávateľa.
 
-## Rozhodnutie po prototype
+## Dôsledky pre vývoj
 
-Pri každej technológii uvedieme splnené, zlyhané a neoverené kritériá.
-Kritické zlyhanie alebo chýbajúci dôkaz bráni odporúčaniu danej technológie.
-Ak server nevynúti doručovanie hlasu, Voice 2 neodporučíme ani pri úspechu
-Fusion. Ak Fusion nevyhovie, zostáva v platnosti FishNet a Opus cez FishNet.
-Pokusné balíky ostanú v oddelenej vetve.
+Výber technológií je uzavretý. Ďalšie úlohy nadväzujú na otvorené
+skúšky NET-000. Pôvodné výsledky aj chýbajúce dôkazy evidujeme
+osobitne pre Fusion a Voice.
 
-Vlastník dostane obe hodnotenia s meraniami a nákladmi pred začatím NET-001.
-Až po jeho rozhodnutí zaznamenáme výsledok v ADR a podľa neho zosúladíme
-TDD, pravidlá agentov, README a [roadmapu](../ROADMAP.md), najmä RISK-002,
-NET-001, AUTH-003 a VOI-001. Samotné zaradenie tohto návrhu do repozitára
-neschvaľuje integráciu SDK.
+| Overenie | Kde doplníme dôkaz |
+| --- | --- |
+| F1 | NET-000 rieši kompatibilitu SDK. NET-001 overí režim Server, klientov a spoločnú mapu. |
+| F2 | NET-003, NET-005 a NET-007 overia pohyb, streľbu a správanie pri strate paketov. CMB-002 preverí historické zásahy a limit 150 ms. |
+| F3 | NET-008 overí skutočne doručené údaje pri zmene vzdialenosti a zóny. |
+| F4–F5 | RISK-003, AUTH-001 až AUTH-003, EXP-001 a REL-001 overia transport, identitu, vstup a opätovné pripojenie. |
+| V1–V4 | RISK-002 a VOI-001 až VOI-004 overia hlas, zariadenia, herné pravidlá a reakcie NPC. |
+| V5–V6 | VOI-001, VOI-004 a SEC-001 overia autorizáciu na vstupe do klienta, revokáciu a ochranu prenosu. |
+| Výkon, prevádzka a výpadky | NET-007, QA-003, PERF-001 a REL-003 doložia merania a náklady pred verejným testom. |
+
+Každá úloha musí preukázať vlastné kritériá. Ak nedokážeme vynútiť
+oprávnenia ešte pred doručením hlasu alebo chrániť lístky a herné dáta,
+dotknutá funkcia zostane zablokovaná. Verejný test vyžaduje úspešné
+bezpečnostné overenie oboch služieb. Prípadnú zmenu architektúry predložíme
+vlastníkovi s dôkazmi a možnosťami riešenia.

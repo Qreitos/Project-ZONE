@@ -8,18 +8,21 @@ lokalít inšpirovaných Slovenskom.
 
 V `game/` je vývojový základ Unity s klientskou Lobby, spoločnou skúšobnou
 scénou a samostatným serverovým štartom. [Backend](backend/README.md) obsahuje
-základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6. FishNet, Steam, hlasová
-komunikácia a herné mechaniky zatiaľ nie sú implementované.
+základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6. Integrácia siete,
+hlasu, Steamu a herných mechaník do hry ešte čaká na implementáciu.
 
-Pred NET-001 plánujeme samostatne preveriť Photon Fusion 2 a Photon Voice 2.
-[Návrh ADR-0002](docs/adr/ADR-0002-photon-fusion-and-voice.md) uvádza podmienky
-prechodu. Do vyhodnotenia prototypu a schválenia vlastníkom platí výber v TDD.
+Podľa [ADR-0002](docs/adr/ADR-0002-photon-fusion-and-voice.md) sme zvolili
+**Photon Fusion 2** v režime `GameMode.Server` a **Photon Voice 2** s Opus.
+Vlastný Linux server riadi expedíciu. Photon Cloud zabezpečuje sieťové služby.
+[Izolované skúšky NET-000](docs/engineering/NET-000.md) odhalili chyby pri importe
+v Unity 6.7. Po overení kompatibility bude NET-001 vyžadovať pripojenie
+klientov na Linuxe a Windows k tomu istému dedikovanému serveru.
 
 ## Plánovaná architektúra
 
 | Adresár | Účel |
 | --- | --- |
-| `game/` | Unity 6.7 LTS, URP, C# a FishNet Free pre klienta a autoritatívny dedikovaný Linux server |
+| `game/` | Unity 6.7 LTS, URP, C#, Photon Fusion 2 a Photon Voice 2 pre klienta a autoritatívny dedikovaný Linux server |
 | `backend/` | Quarkus 3.40 LTS, Java 25 LTS a PostgreSQL v modulárnom monolite |
 | `contracts/catalog/` | Spoločný verzovaný JSON katalóg predmetov |
 | `contracts/api/` | Schémy API a zdieľané kontrakty |
@@ -67,7 +70,7 @@ Serverový profil vyžaduje modul Linux Dedicated Server. Po prepnutí počkaj
 na obnovenie domény a otvor `ServerBootstrap.unity`. Scény druhého targetu
 neukladaj s chýbajúcimi komponentmi. Klient načítava ClientBootstrap, Lobby
 a Expedition_City. Server načítava ServerBootstrap a Expedition_City.
-Mapa má index 2 na klientovi a 1 na serveri. Pri integrácii FishNet používaj
+Mapa má index 2 na klientovi a 1 na serveri. Pri integrácii Fusion používaj
 rovnakú cestu scény na oboch stranách a over jej sieťovú identifikáciu.
 
 ## Lokálne testy a buildy na Fedore

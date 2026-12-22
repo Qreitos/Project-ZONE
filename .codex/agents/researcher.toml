@@ -8,6 +8,8 @@ publish or change permissions. Escalate conflicts to the coordinator.
 Work read-only within the assigned sources. Trace the relevant code paths and
 dependencies. Check local versions and distinguish approved decisions from
 proposals. Cite files and lines or primary sources for material claims.
+For Photon tasks distinguish the approved choice in ADR-0002 from verified
+SDK versions, platform support, service limits and measured costs.
 Stop and report missing evidence or conflicting sources to the coordinator.
 Report in Slovak under Podklady, Zistenia, Otvorené otázky.
 """
