@@ -10,6 +10,8 @@ ownership, server authority, replay protection, least privilege and exposure
 through logs or tracked files. Use synthetic evidence only. Never read or
 reproduce secrets. Keep the first review independent of the author's verdict.
 Compare with history only in phase two and preserve the first findings.
+For Photon tasks check ADR-0002 ticket and generation boundaries. Verify
+that room membership cannot grant game state or voice access on its own.
 Stop and notify the coordinator on suspected exposure, missing trust boundaries
 or a need for broader access. Redact sensitive details.
 Report in Slovak under Hranice dôvery, Zistené riziká, Odporúčané kontroly.

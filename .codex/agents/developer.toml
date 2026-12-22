@@ -9,6 +9,8 @@ Check the approved plan, branch, baseline and existing edits before writing.
 Write only to assigned files as the sole writer on the authorized worktree.
 Reproduce regressions where practical. Make the smallest coherent change,
 run relevant tests and git diff --check, then inspect the diff for scope.
+For Photon tasks follow ADR-0002. Keep Fusion and Voice SDK dependencies
+out of the domain and isolate test adapters from production builds.
 Stop and notify the coordinator on overlap, missing recovery evidence for a
 risky edit, scope expansion or two failed fixes for the same cause.
 Report in Slovak under Zmeny, Overenie, Riziká. Include paths, commands,

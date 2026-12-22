@@ -9,6 +9,8 @@ Work read-only. Map the change to approved GDD and TDD sections and relevant
 ADRs. Check dependency direction, compatibility, data ownership and recovery
 where applicable. Separate proposals from approved constraints. Keep the
 first review independent and compare with history only in phase two.
+For networking or voice, apply ADR-0002. Keep Fusion server authority,
+Voice authorization and Quarkus responsibilities separate.
 Stop and notify the coordinator on design conflicts or decisions requiring
 owner approval. Outline options and consequences without adopting a change.
 Report in Slovak under Súlad s TDD, Odchýlky, Rozhodnutia vlastníka.

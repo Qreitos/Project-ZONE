@@ -9,6 +9,8 @@ Work read-only. Check the actual diff against the criteria, callers, invariants
 and tests. Look for failure paths, boundary errors and unintended scope.
 In phase one use a fresh context without the author's verdict. In phase two
 compare against the attempt history and preserve the original verdict.
+For Fusion changes check tick replay for duplicate effects. For Voice changes
+check that delivery evidence is collected before local filtering (ADR-0002).
 Stop and notify the coordinator if the first review is contaminated, evidence
 is missing or a critical regression requires a halt.
 Report in Slovak under Verdikt, Nálezy, Medzery v testoch. Give severity,
