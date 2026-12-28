@@ -41,6 +41,7 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 
 #### AI-004 efficient workflow
 
+- **Implementation quality takes priority over token savings.** Use additional context, analysis, tests and independent review whenever needed to ensure correctness, security and maintainability.
 - Handle routine fixes, parameter tuning and documentation updates yourself, with no subagents. Inspect the diff and run relevant checks.
 - For a new gameplay mechanic, use one `code-reviewer`. Reuse that reviewer for follow-up checks.
 - For architecture, networking or security work, delegate only distinct tasks that need specialist input. Use at most three concurrent subagents across the project. Apply this rule to risky changes even when the diff is small. Keep independent review for risky modules.
