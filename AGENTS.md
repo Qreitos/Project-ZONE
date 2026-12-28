@@ -39,9 +39,15 @@ This repository is for an original PC 3D hardcore PvPvE survival extraction FPS 
 
 ### Delegation, review and recovery
 
-- For independent subtasks, delegate only when useful. Use at most three concurrent subagents. Define each role, allowed paths and expected evidence before it starts. Keep one writer per worktree.
+#### AI-004 efficient workflow
+
+- Handle routine fixes, parameter tuning and documentation updates yourself, with no subagents. Inspect the diff and run relevant checks.
+- For a new gameplay mechanic, use one `code-reviewer`. Reuse that reviewer for follow-up checks.
+- For architecture, networking or security work, delegate only distinct tasks that need specialist input. Use at most three concurrent subagents across the project. Apply this rule to risky changes even when the diff is small. Keep independent review for risky modules.
+- For independent review, start in a fresh context with the criteria, diff and tests, without the implementer's verdict. Then compare findings with the attempt history and preserve the original verdict.
+- Reuse verified context within the session. Read required sources once, then revisit only changed or uncertain sections. Request short log excerpts, expand them when diagnosing failures and keep progress updates brief.
+- Keep all required automated tests, security checks and approval boundaries. Define each delegate's role, allowed paths and expected evidence before starting. Keep one writer per worktree.
 - Before a risky change, record the approved baseline and verify recovery in a separate copy.
-- Run the first review in a fresh context without the implementer's verdict. Compare findings with the attempt history in the second review.
 - Stop after two unsuccessful fixes for the same cause and reassess with the owner. Preserve all existing approval boundaries.
 
 See [AI-001](docs/engineering/AI-001.md) for the workflow, handoff template and limits of the recovery drill.

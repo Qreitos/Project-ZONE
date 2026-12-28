@@ -12,3 +12,4 @@
 - [NET-000 — Čiastkové overenie Fusion 2 a Voice 2](engineering/NET-000.md)
 - [AI-001 — Delegovanie, nezávislá kontrola a obnova práce](engineering/AI-001.md)
 - [AI-002 — Špecializované roly Codexu a ich overenie](engineering/AI-002.md)
+- [AI-004 — Úsporná práca s kontextom a subagentmi](../AGENTS.md#ai-004-efficient-workflow)
