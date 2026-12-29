@@ -1,0 +1,5 @@
+{
+  "name": "Net001.Probe",
+  "references": ["Fusion.Unity", "Photon.Realtime"],
+  "autoReferenced": false
+}

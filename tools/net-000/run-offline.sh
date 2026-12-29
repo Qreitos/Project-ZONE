@@ -9,6 +9,7 @@ shift
 targets=(LinuxClient LinuxServer WindowsClient)
 compatibility=0
 import_only=0
+session=0
 for option in "$@"; do
   case "$option" in
     --import-only)
@@ -17,11 +18,16 @@ for option in "$@"; do
         exit 1
       fi
       import_only=1 ;;
+    --net-001) session=1 ;;
     --tests-only) targets=() ;;
     --unity-67-compat) compatibility=1 ;;
     *) echo "Unknown option" >&2; exit 1 ;;
   esac
 done
+if (( session && !compatibility )); then
+  echo "--net-001 requires the isolated --unity-67-compat setup" >&2
+  exit 1
+fi
 test -x "$editor"
 test -f "$sdk"
 if (( compatibility || import_only )); then
@@ -41,6 +47,7 @@ git archive a7f9d6c2129e7e0f395fb65f9d1030b9f9b71824 -- game | tar -xf - -C "$ou
 project="$out/game"
 mkdir "$out/Logs" "$out/TestResults"
 unset PHOTON_FUSION_APP_ID PHOTON_VOICE_APP_ID NET000_ROOM
+unset NET001_ROOM NET001_TICKET NET001_TICKET_A NET001_TICKET_B
 logs=()
 
 check_logs() {
@@ -126,7 +133,7 @@ elif (( compatibility )); then
 fi
 test -s "$project/Assets/Photon/Fusion/Resources/PhotonAppSettings.asset"
 test -s "$project/Assets/Photon/Fusion/Assemblies/Fusion.Runtime.dll"
-python3 - "$project" "$import_only" <<'PY'
+python3 - "$project" "$import_only" "$session" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -149,8 +156,11 @@ if sys.argv[2] == "1":
     sys.exit(0)
 
 # Configure the weaver before Unity compiles Voice for the first time.
-if "PhotonVoice.Fusion" not in assemblies:
-    assemblies.append("PhotonVoice.Fusion")
+required = ["PhotonVoice.Fusion"]
+if sys.argv[3] == "1":
+    required.append("Net001.Probe")
+if any(name not in assemblies for name in required):
+    assemblies.extend(name for name in required if name not in assemblies)
     config.write_text(json.dumps(settings, indent=4) + "\n")
 
 path = project / "Packages/manifest.json"
@@ -168,15 +178,21 @@ profiles=Assets/Settings/BuildProfiles
 for mode in EditMode PlayMode; do
   if [[ $mode == PlayMode ]]; then
     cp -R tools/net-000/Probe "$project/Assets/Net000"
+    if (( session )); then
+      cp -R tools/net-001/Probe "$project/Assets/Net001"
+      run_editor prepare-session -quit -nographics -activeBuildProfile "$profiles/LinuxClientDevelopment.asset" \
+        -executeMethod Net001.PrepareScene.Install
+      grep -q '^ZONE NET001 scene prepared' "$out/Logs/prepare-session.log"
+    fi
   fi
   xml="$out/TestResults/$mode.xml"
   run_editor "$mode" -force-vulkan -activeBuildProfile "$profiles/LinuxClientDevelopment.asset" \
     -runTests -testPlatform "$mode" -testResults "$xml"
-  python3 - "$mode" "$xml" <<'PY'
+  python3 - "$mode" "$xml" "$session" <<'PY'
 import sys
 import xml.etree.ElementTree as ET
 
-mode, path = sys.argv[1:]
+mode, path, session = sys.argv[1:]
 root = ET.parse(path).getroot()
 cases = root.findall(".//test-case")
 print(mode, len(cases), root.get("result"))
@@ -214,6 +230,13 @@ else:
             "AuthorizationCannotReleaseEarlierUnauthorizedFrames",
             "DelayedFrameRequiresOriginalAndCurrentListenerAuthorization"],
     }
+    if session == "1":
+        required["Net001.Tests.SessionTests"] = [
+            "FindsInactiveSceneCounterBeforeClientSpawn",
+            "ServerUsesPathAndPrivateRoom", "ClientCanOnlyJoinAndCarriesOneTicket",
+            "FusionCallbackRefusesInvalidAndReplayedRequests",
+            "LiveStartRequiresConfiguration", "SingleDoesNotReadCredentialsAndCounterIsWeaved",
+            "RefusesInvalidExpiredAndReplayedTickets", "ConcurrentAdmissionConsumesEachTicketOnce"]
 missing = {f"{cls}.{name}" for cls, names in required.items() for name in names}
 missing.difference_update(case.get("fullname") for case in cases)
 if missing:
@@ -222,9 +245,18 @@ PY
 done
 
 for target in "${targets[@]}"; do
+  if (( session )) && [[ $target == WindowsClient ]]; then
+    run_editor "$target-profile" -quit -nographics -activeBuildProfile "$profiles/${target}Development.asset"
+    run_editor "$target-binding" -quit -nographics -activeBuildProfile "$profiles/${target}Development.asset" \
+      -executeMethod Net001.PrepareScene.ValidateBinding
+    grep -q '^ZONE NET001 scene binding verified' "$out/Logs/$target-binding.log"
+  fi
   run_editor "$target" -quit -nographics -activeBuildProfile "$profiles/${target}Development.asset" \
     -executeMethod "Game.Editor.DevelopmentBuild.Build$target"
   grep '^ZONE result=Succeeded' "$out/Logs/$target.log"
+  if (( session )); then
+    python3 -B tools/net-001/check_build.py "$out/artifacts/BOOT-004/Builds/$target" "$out/Logs/$target.log"
+  fi
   if [[ $target == WindowsClient ]]; then continue; fi
   flags=(-batchmode -nographics)
   if [[ $target == LinuxClient ]]; then flags=(-screen-fullscreen 0 -screen-width 1280 -screen-height 720); fi
@@ -234,6 +266,15 @@ for target in "${targets[@]}"; do
     -logFile "$log" >"$out/Logs/$target-runtime.stdout" 2>&1
   grep '^ZONE NET000' "$log"
   grep -q '^ZONE NET000 passed' "$log"
+  if (( session )); then
+    log="$out/Logs/$target-session.log"
+    logs+=("$log")
+    timeout 155 "$out/artifacts/BOOT-004/Builds/$target/Zone.x86_64" -net001-offline "${flags[@]}" \
+      -logFile "$log" >"$out/Logs/$target-session.stdout" 2>&1
+    grep '^ZONE NET001' "$log"
+    grep -q '^ZONE NET001 counterSpawned=Single' "$log"
+    grep -q '^ZONE NET001 passed=Single' "$log"
+  fi
 done
 
 check_logs "${logs[@]}"

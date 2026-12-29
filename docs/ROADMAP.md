@@ -47,9 +47,10 @@ Dôkazy zo skutočnej siete a hlasu postupne doplnia úlohy priradené
 v [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md). Každé kritérium ostáva
 otvorené až do preukázania výsledku.
 
-Vlastník 28. decembra 2026 schválil výnimku pre lokálnu implementáciu
-NET-002 na Fedore pred dokončením NET-001. Spoločná skúška s Windows
-ostáva podmienkou dokončenia NET-001.
+[Živá skúška NET-001](engineering/NET-001.md) prešla 28. decembra 2026
+v izolovanej aplikácii. Dedikovaný Linux server aj klienti Linux a Windows
+zaznamenali 95 krokov. Overili sme aj odmietnutie neplatného lístka na
+úrovni udalostí Fusion a predčasné odpojenie klienta Windows.
 
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|

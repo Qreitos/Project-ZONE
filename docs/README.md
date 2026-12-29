@@ -10,5 +10,7 @@
 - [BOOT-005 — Akceptačné kritériá a výsledky kontroly backendu](engineering/BOOT-005.md)
 - [BOOT-006 — Testy Unity a backendu, Docker a GitHub Actions](engineering/BOOT-006.md)
 - [NET-000 — Čiastkové overenie Fusion 2 a Voice 2](engineering/NET-000.md)
+- [NET-001 — Štart servera a klientov v izolovanej skúške](engineering/NET-001.md)
 - [AI-001 — Delegovanie, nezávislá kontrola a obnova práce](engineering/AI-001.md)
 - [AI-002 — Špecializované roly Codexu a ich overenie](engineering/AI-002.md)
+- [AI-004 — Úsporná práca s kontextom a subagentmi](../AGENTS.md#ai-004-efficient-workflow)
