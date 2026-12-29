@@ -52,6 +52,28 @@ v izolovanej aplikácii. Dedikovaný Linux server aj klienti Linux a Windows
 zaznamenali 95 krokov. Overili sme aj odmietnutie neplatného lístka na
 úrovni udalostí Fusion a predčasné odpojenie klienta Windows.
 
+Vlastník 28. decembra 2026 schválil začiatok lokálnej implementácie
+[NET-002 na Fedore](engineering/NET-002.md) ešte pred dokončením
+spoločnej skúšky NET-001 s Windows. Tá prešla v ten istý deň.
+
+[Automatická skúška NET-003](engineering/NET-003.md) prešla 28. decembra
+2026 v izolovanej relácii Linux a Windows. Oba klienty predikovali vlastný
+pohyb a zobrazovali medzipolohy druhého hráča. Obe diagnostické relácie
+prešli. Pri prvom pripojení z Windows mal každý klient 5 korekcií pri
+zámerných zastaveniach. Pri druhom pripojení z Windows sa 39 zo 43
+korekcií tohto klienta prekrývalo s čakaním na vstup alebo s medzerami
+v jeho dostupnosti. Príčina medzier zostáva otvorená.
+
+29. decembra prešla na Fedore automatická skúška s dvojtikovou náhradou.
+Pri ručnej skúške vlastník potvrdil plynulý pohyb. Riadená skúška na Fedore
+overila dve náhrady, zastavenie a obnovenie pohybu. Pri kontakte hráčov
+sa opakovali korekcie aj s úplným vstupom. Po doplnení predikcie zrážok
+a obmedzeného odhadu ústupu v R2 klesol ich počet pri kontakte z 93 na 2
+pri 95 kontaktných tikoch v každom behu. Prvý ručný beh R2 na Fedore
+prekročil časový limit. Opakovanie s rovnakou zostavou prešlo bez korekcií
+polohy a bez medzier po prvom vstupe. Vlastník potvrdil dobrý priebeh.
+Príčina prvého vypršania limitu a overenie R2 na Windows zostávajú otvorené.
+
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
 | NET-000 | Izolované skúšky Photon | BOOT-006 | Pred integráciou vyriešiť chyby čistého importu v Unity 6.7, overiť spracovanie `PhotonVoice.Fusion` a kompatibilné verzie. Zaznamenať aj zlyhané a neoverené kritériá F1–F5 a V1–V6 |
