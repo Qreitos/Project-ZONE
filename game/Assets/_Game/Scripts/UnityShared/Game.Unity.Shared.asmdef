@@ -2,7 +2,8 @@
   "name": "Game.Unity.Shared",
   "rootNamespace": "Game.Unity.Shared",
   "references": [
-    "Game.Application"
+    "Game.Application",
+    "Game.Domain"
   ],
   "autoReferenced": false
 }

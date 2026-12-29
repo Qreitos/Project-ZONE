@@ -3,6 +3,7 @@
   "rootNamespace": "Game.Tests.EditMode",
   "references": [
     "Game.Application",
+    "Game.Domain",
     "Game.Editor"
   ],
   "autoReferenced": false,

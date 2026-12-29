@@ -8,8 +8,9 @@ lokalít inšpirovaných Slovenskom.
 
 V `game/` je vývojový základ Unity s klientskou Lobby, spoločnou skúšobnou
 scénou a samostatným serverovým štartom. [Backend](backend/README.md) obsahuje
-základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6. Integrácia siete,
-hlasu, Steamu a herných mechaník do hry ešte čaká na implementáciu.
+základ Quarkusu s PostgreSQL, migráciami a testami v JUnit Jupiter 6.
+Vo vývojovom klientovi sa dá lokálne vyskúšať [pohyb a FPS kamera](docs/engineering/NET-002.md).
+Integrácia siete, hlasu a Steamu do hry zostáva otvorená.
 
 Podľa [ADR-0002](docs/adr/ADR-0002-photon-fusion-and-voice.md) sme zvolili
 **Photon Fusion 2** v režime `GameMode.Server` a **Photon Voice 2** s Opus.
@@ -65,6 +66,9 @@ URP 17.7.0 používa Forward. Low je východiskom na Linuxe, Windows profil
 vyberá Medium. V Build Profiles aktivuj klientsky profil a po dokončení
 kompilácie otvor `Assets/_Game/Scenes/ClientBootstrap.unity`. Play Mode
 načíta Lobby. Tlačidlo Open Test Scene otvorí lokálny greybox.
+Pohyb ovládaš cez WASD, pohľad myšou. Caps Lock prepína chôdzu a beh,
+držaním Shift šprintuješ. C prepína prikrčenie a Z ľah. Držaním Q alebo E
+sa vykloníš doľava alebo doprava. Esc uvoľní kurzor, ľavý klik obnoví ovládanie.
 
 Serverový profil vyžaduje modul Linux Dedicated Server. Po prepnutí počkaj
 na obnovenie domény a otvor `ServerBootstrap.unity`. Scény druhého targetu
@@ -117,7 +121,7 @@ done
 ```
 
 V logoch skontroluj `ZONE result=Succeeded` a návratové kódy. Hranice
-Game.Contracts, Game.Domain a Game.Networking zatiaľ nemajú skripty,
+Game.Contracts a Game.Networking zatiaľ nemajú skripty,
 preto Unity nemusí generovať ich DLL. Pri tomto patchi sme pozorovali
 chýbajúce fingerprinty vstavaných modulov a chybu UPM EPIPE pri ukončovaní.
 Nové chyby importu, podpisov alebo kompilácie vyhodnoť samostatne.

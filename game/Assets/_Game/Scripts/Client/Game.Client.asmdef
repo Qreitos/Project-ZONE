@@ -3,7 +3,9 @@
   "rootNamespace": "Game.Client",
   "references": [
     "Game.Application",
+    "Game.Domain",
     "Game.Unity.Shared",
+    "Unity.InputSystem",
     "UnityEngine.UI"
   ],
   "autoReferenced": false,
