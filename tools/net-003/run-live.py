@@ -35,12 +35,12 @@ signals = ("InvalidAuthentication", "AuthenticationTicketExpired", "InvalidRegio
 processes = []
 
 
-def prompt(windows=False):
+def prompt(windows=False, task="NET-003"):
     clients = "klientov na Fedore a Windows" if windows else "dva klienty na Fedore"
-    msg = ("Vlož testovacie App ID pre Fusion 2. NET-003 spustí samostatný server "
+    msg = (f"Vlož testovacie App ID pre Fusion 2. {task} spustí samostatný server "
            f"a {clients} v regióne eu. Vstup sa neukladá.")
     for attempt in range(3):
-        response = sp.run(["zenity", "--entry", "--hide-text", "--title=Project ZONE · NET-003",
+        response = sp.run(["zenity", "--entry", "--hide-text", f"--title=Project ZONE · {task}",
                            "--text=" + msg, "--ok-label=Spustiť test", "--cancel-label=Zrušiť",
                            "--width=470", "--timeout=420"], stdout=sp.PIPE, stderr=sp.DEVNULL)
         if response.returncode:
@@ -53,19 +53,23 @@ def prompt(windows=False):
 
 
 class Player:
+    builds = root
+    launch_flags = ("-net003",)
+    evidence = marker
+
     def __init__(self, label, common, manual, controlled=False, **private):
         self.label = label
         self.lines = []
         self.error = False
         is_server = label == "server"
-        exe = root / ("LinuxServer" if is_server else "LinuxClient") / "Zone.x86_64"
+        exe = self.builds / ("LinuxServer" if is_server else "LinuxClient") / "Zone.x86_64"
         flags = ["-batchmode", "-nographics"] if is_server else [
             "-screen-fullscreen", "0", "-screen-width", "800", "-screen-height", "450"]
         env = {k:v for k,v in os.environ.items() if not k.startswith(("NET00", "PHOTON_"))}
         mode = ["-manualMovement"] if manual else []
         if controlled:
             mode = ["-controlledMovement"]
-        self.proc = sp.Popen([str(exe), "-net003", *mode, *flags, "-logFile", "-"],
+        self.proc = sp.Popen([str(exe), *self.launch_flags, *mode, *flags, "-logFile", "-"],
                              env={**env, **common, **private}, stdout=sp.PIPE, stderr=sp.STDOUT,
                              stdin=sp.DEVNULL, cwd=exe.parent)
         processes.append(self)
@@ -76,7 +80,7 @@ class Player:
         seen = set()
         for raw in self.proc.stdout:
             line = raw.decode(errors="replace").strip()
-            if marker.fullmatch(line):
+            if self.evidence.fullmatch(line):
                 self.lines.append(line.split(" ", 2)[2])
                 print(self.label, line, flush=True)
             else:
@@ -266,6 +270,17 @@ def run(app, manual=False, windows=False, windows_first=False, controlled=False)
               "a passed=Client rate=30 exit=0.")
 
 
+def stop_players():
+    for player in reversed(processes):
+        if player.proc.poll() is None:
+            player.proc.terminate()
+            try:
+                player.proc.wait(8)
+            except sp.TimeoutExpired:
+                player.proc.kill()
+                player.proc.wait()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     order = parser.add_mutually_exclusive_group()
@@ -282,11 +297,4 @@ if __name__ == "__main__":
         app = prompt(args.windows or args.windows_first)
         run(app, manual=args.manual, windows=args.windows, windows_first=args.windows_first, controlled=args.controlled)
     finally:
-        for player in reversed(processes):
-            if player.proc.poll() is None:
-                player.proc.terminate()
-                try:
-                    player.proc.wait(8)
-                except sp.TimeoutExpired:
-                    player.proc.kill()
-                    player.proc.wait()
+        stop_players()
