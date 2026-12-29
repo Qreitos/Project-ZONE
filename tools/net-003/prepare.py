@@ -1,14 +1,14 @@
-"""Prepare the private NET-003 or NET-004 copy. Never edit either prerequisite worktree."""
+"""Prepare the private NET-003, NET-004 or NET-005 copy. Never edit either prerequisite worktree."""
 from pathlib import Path
 import json
 import shutil
 import sys
 
 root = Path(__file__).resolve().parents[2]
-if sys.argv[2:] not in ([], ["net003"], ["net004"]):
-    sys.exit("Expected net003 or net004")
-pickup = sys.argv[2:] == ["net004"]
-location = "NET-004" if pickup else "NET-003/stability"
+if sys.argv[2:] not in ([], ["net003"], ["net004"], ["net005"]):
+    sys.exit("Expected net003, net004 or net005")
+task = sys.argv[2] if len(sys.argv) > 2 else "net003"
+location = {"net003": "NET-003/stability", "net004": "NET-004", "net005": "NET-005"}[task]
 game = root / "artifacts" / location / "verified/isolated"
 controls = Path(sys.argv[1]).resolve() / "game"
 assets = game / "Assets"
@@ -55,7 +55,7 @@ source = lobby.read_text()
 anchor = "if (!Debug.isDebugBuild)"
 if source.count(anchor) != 1:
     sys.exit("Unexpected NET-002 lobby revision")
-flag = "-net004" if pickup else "-net003"
+flag = "-" + task
 lobby.write_text(source.replace(anchor, f"""if (!Debug.isDebugBuild ||
                 System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "{flag}") >= 0)"""))
 config = assets / "Photon/Fusion/Resources/NetworkProjectConfig.fusion"
@@ -67,6 +67,7 @@ if "Net003.Probe" not in assemblies:
     assemblies.append("Net003.Probe")
     config.write_text(json.dumps(settings, indent=4) + "\n")
 shutil.copytree(Path(__file__).parent / "Probe", assets / "Net003", dirs_exist_ok=True)
-if pickup:
-    for folder, target in (("Probe", "Pickup"), ("Tests", "Tests/Pickup")):
-        shutil.copytree(root / "tools/net-004" / folder, assets / "Net003" / target, dirs_exist_ok=True)
+if task != "net003":
+    name = "Pickup" if task == "net004" else "Combat"
+    for folder, target in (("Probe", name), ("Tests", "Tests/" + name)):
+        shutil.copytree(root / "tools" / location.lower() / folder, assets / "Net003" / target, dirs_exist_ok=True)

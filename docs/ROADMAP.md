@@ -81,7 +81,7 @@ Príčina prvého vypršania limitu a overenie R2 na Windows zostávajú otvoren
 | NET-002 | [CharacterController, vstupy a FPS kamera](engineering/NET-002.md) | NET-001 | Predvolená chôdza, beh, šprint, prikrčenie, ľahnutie a vykláňanie do strán podľa [GDD § 6.2](GDD.md#62-pohybové-mechaniky-schválené). Overiť kolízie pri pohybe, zmene postoja a vyklonení aj testovateľnosť lokálneho stavu. |
 | NET-003 | Predikcia, korekcie a interpolácia vo Fusion | NET-002 | Dva klienty vidia pohyb, vlastný pohyb reaguje bez čakania na RTT, korekcie a 2-tick interpolácia merané |
 | NET-004 | [Autoritatívna interakcia/loot fixture](engineering/NET-004.md) | NET-001, NET-003 | Dva súbežné pokusy o jeden predmet: práve jeden úspech, odmietnutý neplatný dosah |
-| NET-005 | Základný serverový projektil a zdravotný fixture | NET-003 | Server rozhoduje o zásahu a smrti, klient predikuje efekty, žiadna duplicitná spotreba/poškodenie |
+| NET-005 | [Základný serverový projektil a zdravotný fixture](engineering/NET-005.md) | NET-003 | Server rozhoduje o zásahu a smrti, klient predikuje efekty, žiadna duplicitná spotreba/poškodenie |
 | NET-006 | Statická extrakcia a lifecycle spike | NET-004, NET-005 | Dve testovacie postavy ukončia reláciu, death/extract stav je autoritatívny |
 | NET-007 | Network impairment a profiling | NET-003, NET-006 | Baseline RTT/jitter/loss, tick time, correction a bandwidth; Linux/Windows porovnanie, kritické regresie zachytené |
 | NET-008 | Protokol, relevance a verzie | NET-003, NET-004 | Reject nekompatibilných buildov, overiť skutočne prijaté objekty pri zmene vzdialenosti a zóny aj zánik viditeľnosti, súkromné dáta nedostáva cudzí klient |

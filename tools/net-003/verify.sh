@@ -12,6 +12,12 @@ if [[ ${1:-} == --pickup ]]; then
     location=NET-004
     prepare=Net004.PreparePickup.Install
     sources+=(tools/net-004/Probe/PreparePickup.cs)
+elif [[ ${1:-} == --combat ]]; then
+    shift
+    task=net005
+    location=NET-005
+    prepare=Net005.PrepareCombat.Install
+    sources+=(tools/net-005/Probe/PrepareCombat.cs)
 fi
 source_project=$(realpath "${1:?Expected NET-001 Unity project}")
 controls=$(realpath "${2:-$(dirname "$0")/../..}")
@@ -56,8 +62,9 @@ print(sys.argv[1],root.get('result'),len(cases))
 assert root.get('result')=='Passed' and int(root.get('passed'))==int(root.get('total'))==len(cases)>0 and all(case.get('result')=='Passed' for case in cases)
 if 'PlayMode' in sys.argv[1]:
     assert any(c.get('fullname', '').startswith('Net003.Tests.') for c in cases)
-    if sys.argv[2] == 'net004':
-        assert any(c.get('fullname', '').startswith('Net004.Tests.') for c in cases)
+    if sys.argv[2] in ('net004', 'net005'):
+        namespace = sys.argv[2].capitalize() + '.Tests.'
+        assert any(c.get('fullname', '').startswith(namespace) for c in cases)
 PY
 done
 for target in LinuxClient LinuxServer; do
@@ -69,14 +76,16 @@ for target in LinuxClient LinuxServer; do
   dir="$out/artifacts/BOOT-004/Builds/$target"
   test -s "$dir/Zone_Data/Managed/Game.Domain.dll"
   test -s "$dir/Zone_Data/Managed/Net003.Probe.dll"
-  if [[ $task == net004 ]]; then
+  if [[ $task == net004 || $task == net005 ]]; then
+      components=(PickupItem PickupProbe PickupTrial)
+      if [[ $task == net005 ]]; then components=(CombatRange CombatProbe ShotTrial); fi
       probe="$dir/Zone_Data/Managed/Net003.Probe.dll"
-      grep -aqF 'PickupItem' "$probe"
-      grep -aqF 'PickupProbe' "$probe"
+      grep -aqF "${components[0]}" "$probe"
+      grep -aqF "${components[1]}" "$probe"
       if [[ $target == LinuxServer ]]; then
-          grep -aqF 'PickupTrial' "$probe"
-      elif grep -aqF 'PickupTrial' "$probe"; then
-          echo "Unexpected server pickup logic in client" >&2
+          grep -aqF "${components[2]}" "$probe"
+      elif grep -aqF "${components[2]}" "$probe"; then
+          echo "Unexpected server logic in client" >&2
           exit 2
       fi
   fi
