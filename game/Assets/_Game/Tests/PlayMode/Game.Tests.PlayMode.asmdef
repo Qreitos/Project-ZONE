@@ -3,6 +3,7 @@
   "rootNamespace": "Game.Tests.PlayMode",
   "references": [
     "Game.Client",
+    "Game.Domain",
     "Game.Unity.Shared",
     "UnityEngine.UI",
     "Unity.InputSystem"

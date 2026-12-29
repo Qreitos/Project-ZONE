@@ -19,7 +19,11 @@ namespace Game.Client
             {
                 if (!button.interactable) return;
                 button.interactable = false;
-                UnitySceneLoader.Launch(() => loader.LoadAsync(ApplicationStartup.City));
+                UnitySceneLoader.Launch(async () =>
+                {
+                    await loader.LoadAsync(ApplicationStartup.City);
+                    LocalPlayer.Spawn(Camera.main);
+                });
             });
             button.interactable = true;
 #if ZONE_DEVELOPMENT_SMOKE && !UNITY_EDITOR

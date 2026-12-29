@@ -47,11 +47,38 @@ Dôkazy zo skutočnej siete a hlasu postupne doplnia úlohy priradené
 v [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md). Každé kritérium ostáva
 otvorené až do preukázania výsledku.
 
+[Živá skúška NET-001](engineering/NET-001.md) prešla 28. decembra 2026
+v izolovanej aplikácii. Dedikovaný Linux server aj klienti Linux a Windows
+zaznamenali 95 krokov. Overili sme aj odmietnutie neplatného lístka na
+úrovni udalostí Fusion a predčasné odpojenie klienta Windows.
+
+Vlastník 28. decembra 2026 schválil začiatok lokálnej implementácie
+[NET-002 na Fedore](engineering/NET-002.md) ešte pred dokončením
+spoločnej skúšky NET-001 s Windows. Tá prešla v ten istý deň.
+
+[Automatická skúška NET-003](engineering/NET-003.md) prešla 28. decembra
+2026 v izolovanej relácii Linux a Windows. Oba klienty predikovali vlastný
+pohyb a zobrazovali medzipolohy druhého hráča. Obe diagnostické relácie
+prešli. Pri prvom pripojení z Windows mal každý klient 5 korekcií pri
+zámerných zastaveniach. Pri druhom pripojení z Windows sa 39 zo 43
+korekcií tohto klienta prekrývalo s čakaním na vstup alebo s medzerami
+v jeho dostupnosti. Príčina medzier zostáva otvorená.
+
+29. decembra prešla na Fedore automatická skúška s dvojtikovou náhradou.
+Pri ručnej skúške vlastník potvrdil plynulý pohyb. Riadená skúška na Fedore
+overila dve náhrady, zastavenie a obnovenie pohybu. Pri kontakte hráčov
+sa opakovali korekcie aj s úplným vstupom. Po doplnení predikcie zrážok
+a obmedzeného odhadu ústupu v R2 klesol ich počet pri kontakte z 93 na 2
+pri 95 kontaktných tikoch v každom behu. Prvý ručný beh R2 na Fedore
+prekročil časový limit. Opakovanie s rovnakou zostavou prešlo bez korekcií
+polohy a bez medzier po prvom vstupe. Vlastník potvrdil dobrý priebeh.
+Príčina prvého vypršania limitu a overenie R2 na Windows zostávajú otvorené.
+
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
 | NET-000 | Izolované skúšky Photon | BOOT-006 | Pred integráciou vyriešiť chyby čistého importu v Unity 6.7, overiť spracovanie `PhotonVoice.Fusion` a kompatibilné verzie. Zaznamenať aj zlyhané a neoverené kritériá F1–F5 a V1–V6 |
 | NET-001 | Fusion 2, oddelený štart servera a klientov | BOOT-004, BOOT-006, NET-000 (kompatibilita SDK) | V testovacej aplikácii Fusion Linux server v `GameMode.Server` pri 30 Hz pripojí klientov Linux a Windows v `GameMode.Client`. Overiť spoločnú mapu podľa cesty pri rôznych indexoch, synchronizáciu objektu a odmietnutie neplatného vývojového lístka pred replikáciou |
-| NET-002 | CharacterController, vstupy, kamera | NET-001 | Chôdza, beh, šprint, prikrčenie a základ kolízií; lokálny stav testovateľný |
+| NET-002 | [CharacterController, vstupy a FPS kamera](engineering/NET-002.md) | NET-001 | Predvolená chôdza, beh, šprint, prikrčenie, ľahnutie a vykláňanie do strán podľa [GDD § 6.2](GDD.md#62-pohybové-mechaniky-schválené). Overiť kolízie pri pohybe, zmene postoja a vyklonení aj testovateľnosť lokálneho stavu. |
 | NET-003 | Predikcia, korekcie a interpolácia vo Fusion | NET-002 | Dva klienty vidia pohyb, vlastný pohyb reaguje bez čakania na RTT, korekcie a 2-tick interpolácia merané |
 | NET-004 | Autoritatívna interakcia/loot fixture | NET-001, NET-003 | Dva súbežné pokusy o jeden predmet: práve jeden úspech, odmietnutý neplatný dosah |
 | NET-005 | Základný serverový projektil a zdravotný fixture | NET-003 | Server rozhoduje o zásahu a smrti, klient predikuje efekty, žiadna duplicitná spotreba/poškodenie |
