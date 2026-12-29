@@ -47,6 +47,11 @@ Dôkazy zo skutočnej siete a hlasu postupne doplnia úlohy priradené
 v [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md). Každé kritérium ostáva
 otvorené až do preukázania výsledku.
 
+[Živá skúška NET-001](engineering/NET-001.md) prešla 28. decembra 2026
+v izolovanej aplikácii. Dedikovaný Linux server aj klienti Linux a Windows
+zaznamenali 95 krokov. Overili sme aj odmietnutie neplatného lístka na
+úrovni udalostí Fusion a predčasné odpojenie klienta Windows.
+
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
 | NET-000 | Izolované skúšky Photon | BOOT-006 | Pred integráciou vyriešiť chyby čistého importu v Unity 6.7, overiť spracovanie `PhotonVoice.Fusion` a kompatibilné verzie. Zaznamenať aj zlyhané a neoverené kritériá F1–F5 a V1–V6 |

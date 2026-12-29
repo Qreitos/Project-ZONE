@@ -1,0 +1,14 @@
+{
+  "name": "Net001.Tests",
+  "references": [
+    "Net001.Probe", "Fusion.Unity", "Photon.Realtime",
+    "UnityEngine.TestRunner", "UnityEditor.TestRunner"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll", "Fusion.Common.dll", "Fusion.Runtime.dll",
+    "Fusion.Sockets.dll", "Fusion.Log.dll", "Fusion.Realtime.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": ["!UNITY_SERVER", "UNITY_INCLUDE_TESTS"]
+}
