@@ -108,6 +108,7 @@ namespace Game.Editor
                 foreach (string reference in assembly.references)
                 {
                     if (reference == "UnityEngine.UI") continue;
+                    if (assembly.name == "Game.Client" && reference == "Unity.InputSystem") continue;
                     if (!definitions.ContainsKey(reference) || reference == "Game.Editor" ||
                         reference.StartsWith("Game.Tests.", StringComparison.Ordinal))
                         throw new InvalidOperationException($"Unexpected runtime reference: {assembly.name} -> {reference}");

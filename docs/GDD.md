@@ -147,6 +147,20 @@ Realistický taktický štýl: fyzicky uveriteľný pohyb, zohľadňujúci hmotn
 
 Postupne nastaviteľná rýchlosť chôdze, šmyk a zadržiavanie dychu neboli zvolené v tomto kroku; nezaraďujú sa medzi schválené mechaniky.
 
+#### Ovládanie pohybu na klávesnici
+
+| Kláves | Akcia |
+| --- | --- |
+| `W` / `S` | Pohyb dopredu / dozadu |
+| `A` / `D` | Pohyb doľava / doprava |
+| `Caps Lock` | Každé stlačenie prepne medzi chôdzou a behom. |
+| `Shift` | Počas držania pri pohybe šprint. Po uvoľnení sa hráč vráti k zvolenej chôdzi alebo behu. |
+| `C` | Stlačením sa hráč prikrčí. Kláves nemusí držať. |
+| `Z` | Stlačením si hráč ľahne. Kláves nemusí držať. |
+| `Q` / `E` | Počas držania vyklonenie doľava / doprava. Po uvoľnení návrat do stredu. |
+
+Predvoleným tempom pohybu v stoji je **chôdza**.
+
 ### 6.3 Návrhy na schválenie
 
 - Hlučnosť pohybu sa môže odvíjať od povrchu, rýchlosti, postoja a výbavy, a ovplyvňovať reakcie hráčov aj NPC.
@@ -523,7 +537,7 @@ Rozsah mechaník bol schválený vrátane doplnenia lokálnej hlasovej a rádiov
 
 - Jedna kompaktná mapa Zabudnuté mesto; 4–6 hráčov na prvé playtesty, skupiny do 4, následná validácia cieľovej kapacity 12. PvPvE a friendly fire.
 - 2D lobby, jednoduchý trvalý sklad, výber výbavy, spustenie expedície a uloženie výsledku.
-- Základný taktický pohyb: chôdza, beh, šprint, prikrčenie, stamina (ostatné pohybové funkcie postupne).
+- Základný taktický pohyb zahŕňa chôdzu, beh, šprint, prikrčenie, ľahnutie, vykláňanie do strán a staminu.
 - Dve zbrane, jednoduchá projektilová balistika, spätný ráz, zásobníky, kontrola munície, poškodenie a základné liečenie.
 - Zjednodušený kombinovaný inventár s mriežkou a hmotnosťou, vybrané sloty, loot a chránený kontajner. Smrť spôsobuje stratu nechránených predmetov; poistenie sa dopracuje po základnom fungovaní ekonomiky.
 - Základný hlad, smäd, krvácanie a radiácia. Automatická obnova zdravia medzi expedíciami.
