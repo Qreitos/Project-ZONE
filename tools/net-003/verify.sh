@@ -2,10 +2,21 @@
 # Run against a private, closed NET-001 project. Optionally override the controls checkout.
 set -euo pipefail
 umask 077
+task=net003
+location=NET-003/stability
+prepare=Net003.PrepareScene.Install
+sources=(tools/net-003/Probe/PrepareScene.cs)
+if [[ ${1:-} == --pickup ]]; then
+    shift
+    task=net004
+    location=NET-004
+    prepare=Net004.PreparePickup.Install
+    sources+=(tools/net-004/Probe/PreparePickup.cs)
+fi
 source_project=$(realpath "${1:?Expected NET-001 Unity project}")
 controls=$(realpath "${2:-$(dirname "$0")/../..}")
 cd "$(dirname "$0")/../.."
-out="$PWD/artifacts/NET-003/stability/verified"
+out="$PWD/artifacts/$location/verified"
 project="$out/isolated"
 profile=Assets/Settings/BuildProfiles
 editor="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/6000.7.1f1/Editor/Unity}"
@@ -26,18 +37,18 @@ if [[ ! -e "$project" ]]; then
     cp -a --reflink=auto "$source_project" "$project"
 fi
 test ! -e "$project/Temp/UnityLockfile"
-python3 -B tools/net-003/prepare.py "$controls"
+python3 -B tools/net-003/prepare.py "$controls" "$task"
 if [[ ! -f "$out/prepared" ]]; then
     run_zone_editor scene -quit -nographics -activeBuildProfile "$profile/LinuxClientDevelopment.asset" \
-        -executeMethod Net003.PrepareScene.Install
-    grep '^ZONE NET003 scene prepared' "$out/Logs/scene.log"
-    sha256sum tools/net-003/Probe/PrepareScene.cs >"$out/prepared"
+        -executeMethod "$prepare"
+    grep "^ZONE ${task^^} scene prepared" "$out/Logs/scene.log"
+    sha256sum "${sources[@]}" >"$out/prepared"
 fi
 sha256sum --check "$out/prepared"
 for mode in EditMode PlayMode; do
-  xml="$out/TestResults/$mode-net003.xml"
-  run_zone_editor "$mode-net003" -force-vulkan -activeBuildProfile "$profile/LinuxClientDevelopment.asset" -runTests -testPlatform "$mode" -testResults "$xml"
-  python3 -B - "$xml" <<'PY'
+  xml="$out/TestResults/$mode-$task.xml"
+  run_zone_editor "$mode-$task" -force-vulkan -activeBuildProfile "$profile/LinuxClientDevelopment.asset" -runTests -testPlatform "$mode" -testResults "$xml"
+  python3 -B - "$xml" "$task" <<'PY'
 import sys,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
 cases=root.findall('.//test-case')
@@ -45,6 +56,8 @@ print(sys.argv[1],root.get('result'),len(cases))
 assert root.get('result')=='Passed' and int(root.get('passed'))==int(root.get('total'))==len(cases)>0 and all(case.get('result')=='Passed' for case in cases)
 if 'PlayMode' in sys.argv[1]:
     assert any(c.get('fullname', '').startswith('Net003.Tests.') for c in cases)
+    if sys.argv[2] == 'net004':
+        assert any(c.get('fullname', '').startswith('Net004.Tests.') for c in cases)
 PY
 done
 for target in LinuxClient LinuxServer; do
@@ -56,6 +69,17 @@ for target in LinuxClient LinuxServer; do
   dir="$out/artifacts/BOOT-004/Builds/$target"
   test -s "$dir/Zone_Data/Managed/Game.Domain.dll"
   test -s "$dir/Zone_Data/Managed/Net003.Probe.dll"
+  if [[ $task == net004 ]]; then
+      probe="$dir/Zone_Data/Managed/Net003.Probe.dll"
+      grep -aqF 'PickupItem' "$probe"
+      grep -aqF 'PickupProbe' "$probe"
+      if [[ $target == LinuxServer ]]; then
+          grep -aqF 'PickupTrial' "$probe"
+      elif grep -aqF 'PickupTrial' "$probe"; then
+          echo "Unexpected server pickup logic in client" >&2
+          exit 2
+      fi
+  fi
   if [[ $target == LinuxServer ]]; then
       test ! -f "$dir/Zone_Data/Managed/Game.Client.dll"
   else
