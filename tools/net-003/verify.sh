@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Run against a private, closed NET-001 test project and the NET-002 worktree.
+set -euo pipefail
+umask 077
+source_project=$(realpath "${1:?Expected NET-001 Unity project}")
+controls=$(realpath "${2:?Expected NET-002 worktree}")
+cd "$(dirname "$0")/../.."
+out="$PWD/artifacts/NET-003/stability/verified"
+project="$out/isolated"
+profile=Assets/Settings/BuildProfiles
+editor="${UNITY_EDITOR:-$HOME/Unity/Hub/Editor/6000.7.1f1/Editor/Unity}"
+test -x "$editor"
+test -f "$source_project/Assets/Net001/Session.cs"
+test -f "$controls/game/Assets/_Game/Scripts/UnityShared/CharacterMotor.cs"
+test ! -e "$source_project/Temp/UnityLockfile"
+mkdir -p "$out/Logs" "$out/TestResults"
+run_zone_editor() {
+    local name=$1
+    shift
+    echo "Unity $name"
+    timeout 1000 "$editor" -batchmode -projectPath "$project" "$@" \
+        -logFile "$out/Logs/$name.log" >"$out/Logs/$name.stdout" 2>&1
+}
+
+if [[ ! -e "$project" ]]; then
+    cp -a --reflink=auto "$source_project" "$project"
+fi
+test ! -e "$project/Temp/UnityLockfile"
+python3 -B tools/net-003/prepare.py "$controls"
+if [[ ! -f "$out/prepared" ]]; then
+    run_zone_editor scene -quit -nographics -activeBuildProfile "$profile/LinuxClientDevelopment.asset" \
+        -executeMethod Net003.PrepareScene.Install
+    grep '^ZONE NET003 scene prepared' "$out/Logs/scene.log"
+    sha256sum tools/net-003/Probe/PrepareScene.cs >"$out/prepared"
+fi
+sha256sum --check "$out/prepared"
+for mode in EditMode PlayMode; do
+  xml="$out/TestResults/$mode-net003.xml"
+  run_zone_editor "$mode-net003" -force-vulkan -activeBuildProfile "$profile/LinuxClientDevelopment.asset" -runTests -testPlatform "$mode" -testResults "$xml"
+  python3 -B - "$xml" <<'PY'
+import sys,xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+cases=root.findall('.//test-case')
+print(sys.argv[1],root.get('result'),len(cases))
+assert root.get('result')=='Passed' and int(root.get('passed'))==int(root.get('total'))==len(cases)>0 and all(case.get('result')=='Passed' for case in cases)
+if 'PlayMode' in sys.argv[1]:
+    assert any(c.get('fullname', '').startswith('Net003.Tests.') for c in cases)
+PY
+done
+for target in LinuxClient LinuxServer; do
+  run_zone_editor "$target-final" -quit -nographics -activeBuildProfile "$profile/${target}Development.asset" -executeMethod "Game.Editor.DevelopmentBuild.Build$target"
+  grep '^ZONE result=Succeeded' "$out/Logs/$target-final.log"
+  flags=(-batchmode -nographics)
+  if [[ $target == LinuxClient ]]; then flags=(-screen-fullscreen 0 -screen-width 1280 -screen-height 720); fi
+  log="$out/Logs/$target-smoke.log"
+  dir="$out/artifacts/BOOT-004/Builds/$target"
+  test -s "$dir/Zone_Data/Managed/Game.Domain.dll"
+  test -s "$dir/Zone_Data/Managed/Net003.Probe.dll"
+  if [[ $target == LinuxServer ]]; then
+      test ! -f "$dir/Zone_Data/Managed/Game.Client.dll"
+  else
+      test -s "$dir/Zone_Data/Managed/Game.Client.dll"
+      test ! -f "$dir/Zone_Data/Managed/Game.Server.dll"
+  fi
+  timeout 110 "$dir/Zone.x86_64" -zoneSmoke "${flags[@]}" -logFile "$log" >"$log.stdout" 2>&1
+  grep '^ZONE smoke=True' "$log"
+  if grep -Eq 'Exception:|NullReferenceException|MissingReferenceException' "$log"; then exit 2; fi
+done

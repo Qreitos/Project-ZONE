@@ -1,0 +1,5 @@
+{
+  "name": "Net003.Probe",
+  "references": ["Fusion.Unity", "Photon.Realtime", "Net001.Probe", "Game.Domain", "Game.Unity.Shared", "Unity.InputSystem"],
+  "autoReferenced": false
+}

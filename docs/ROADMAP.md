@@ -47,6 +47,24 @@ Dôkazy zo skutočnej siete a hlasu postupne doplnia úlohy priradené
 v [ADR-0002](adr/ADR-0002-photon-fusion-and-voice.md). Každé kritérium ostáva
 otvorené až do preukázania výsledku.
 
+[Automatická skúška NET-003](engineering/NET-003.md) prešla 28. decembra
+2026 v izolovanej relácii Linux a Windows. Oba klienty predikovali vlastný
+pohyb a zobrazovali medzipolohy druhého hráča. Obe diagnostické relácie
+prešli. Pri prvom pripojení z Windows mal každý klient 5 korekcií pri
+zámerných zastaveniach. Pri druhom pripojení z Windows sa 39 zo 43
+korekcií tohto klienta prekrývalo s čakaním na vstup alebo s medzerami
+v jeho dostupnosti. Príčina medzier zostáva otvorená.
+
+29. decembra prešla na Fedore automatická skúška s dvojtikovou náhradou.
+Pri ručnej skúške vlastník potvrdil plynulý pohyb. Riadená skúška na Fedore
+overila dve náhrady, zastavenie a obnovenie pohybu. Pri kontakte hráčov
+sa opakovali korekcie aj s úplným vstupom. Po doplnení predikcie zrážok
+a obmedzeného odhadu ústupu v R2 klesol ich počet pri kontakte z 93 na 2
+pri 95 kontaktných tikoch v každom behu. Prvý ručný beh R2 na Fedore
+prekročil časový limit. Opakovanie s rovnakou zostavou prešlo bez korekcií
+polohy a bez medzier po prvom vstupe. Vlastník potvrdil dobrý priebeh.
+Príčina prvého vypršania limitu a overenie R2 na Windows zostávajú otvorené.
+
 | ID | Úloha | Závisí od | Akceptácia |
 |---|---|---|---|
 | NET-000 | Izolované skúšky Photon | BOOT-006 | Pred integráciou vyriešiť chyby čistého importu v Unity 6.7, overiť spracovanie `PhotonVoice.Fusion` a kompatibilné verzie. Zaznamenať aj zlyhané a neoverené kritériá F1–F5 a V1–V6 |
