@@ -14,6 +14,7 @@
 - [NET-002 — Pohyb postavy a FPS kamera](engineering/NET-002.md)
 - [NET-003 — Pohyb dvoch hráčov vo Fusion](engineering/NET-003.md)
 - [NET-004 — Súbežné zdvihnutie predmetu](engineering/NET-004.md)
+- [NET-005 — Serverový projektil a poškodenie](engineering/NET-005.md)
 - [AI-001 — Delegovanie, nezávislá kontrola a obnova práce](engineering/AI-001.md)
 - [AI-002 — Špecializované roly Codexu a ich overenie](engineering/AI-002.md)
 - [AI-004 — Úsporná práca s kontextom a subagentmi](../AGENTS.md#ai-004-efficient-workflow)

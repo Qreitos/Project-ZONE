@@ -76,11 +76,14 @@ class Player:
         self.reader = threading.Thread(target=self.read, daemon=True)
         self.reader.start()
 
+    def accept_marker(self, line):
+        return self.evidence.fullmatch(line)
+
     def read(self):
         seen = set()
         for raw in self.proc.stdout:
             line = raw.decode(errors="replace").strip()
-            if self.evidence.fullmatch(line):
+            if self.accept_marker(line):
                 self.lines.append(line.split(" ", 2)[2])
                 print(self.label, line, flush=True)
             else:
