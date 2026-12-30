@@ -18,6 +18,12 @@ elif [[ ${1:-} == --combat ]]; then
     location=NET-005
     prepare=Net005.PrepareCombat.Install
     sources+=(tools/net-005/Probe/PrepareCombat.cs)
+elif [[ ${1:-} == --extraction ]]; then
+    shift
+    task=net006
+    location=NET-006
+    prepare=Net006.PrepareExtraction.Install
+    sources+=(tools/net-006/Probe/PrepareExtraction.cs tools/net-006/Probe/ExtractionTrial.cs)
 fi
 source_project=$(realpath "${1:?Expected NET-001 Unity project}")
 controls=$(realpath "${2:-$(dirname "$0")/../..}")
@@ -43,6 +49,10 @@ if [[ ! -e "$project" ]]; then
     cp -a --reflink=auto "$source_project" "$project"
 fi
 test ! -e "$project/Temp/UnityLockfile"
+if [[ -f "$out/prepared" ]] && ! sha256sum "${sources[@]}" | cmp -s - "$out/prepared"; then
+    echo "Scene inputs changed. Use a fresh isolated copy." >&2
+    exit 2
+fi
 python3 -B tools/net-003/prepare.py "$controls" "$task"
 if [[ ! -f "$out/prepared" ]]; then
     run_zone_editor scene -quit -nographics -activeBuildProfile "$profile/LinuxClientDevelopment.asset" \
@@ -62,7 +72,7 @@ print(sys.argv[1],root.get('result'),len(cases))
 assert root.get('result')=='Passed' and int(root.get('passed'))==int(root.get('total'))==len(cases)>0 and all(case.get('result')=='Passed' for case in cases)
 if 'PlayMode' in sys.argv[1]:
     assert any(c.get('fullname', '').startswith('Net003.Tests.') for c in cases)
-    if sys.argv[2] in ('net004', 'net005'):
+    if sys.argv[2] in ('net004', 'net005', 'net006'):
         namespace = sys.argv[2].capitalize() + '.Tests.'
         assert any(c.get('fullname', '').startswith(namespace) for c in cases)
 PY
@@ -76,9 +86,10 @@ for target in LinuxClient LinuxServer; do
   dir="$out/artifacts/BOOT-004/Builds/$target"
   test -s "$dir/Zone_Data/Managed/Game.Domain.dll"
   test -s "$dir/Zone_Data/Managed/Net003.Probe.dll"
-  if [[ $task == net004 || $task == net005 ]]; then
+  if [[ $task != net003 ]]; then
       components=(PickupItem PickupProbe PickupTrial)
       if [[ $task == net005 ]]; then components=(CombatRange CombatProbe ShotTrial); fi
+      if [[ $task == net006 ]]; then components=(ExtractionGate ExtractionProbe ExtractionTrial); fi
       probe="$dir/Zone_Data/Managed/Net003.Probe.dll"
       grep -aqF "${components[0]}" "$probe"
       grep -aqF "${components[1]}" "$probe"

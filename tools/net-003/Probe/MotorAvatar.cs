@@ -14,6 +14,8 @@ namespace Net003
         [Networked] public Frame State { get; private set; }
         [Networked] public NetworkBool Assigned { get; private set; }
         [Networked] public int Accepted { get; private set; }
+        // The extraction probe retires a participant after its final authoritative motor step.
+        public bool Retired { get; set; }
         public bool SpawnObserved { get; private set; }
         public int Invalid, Missing, Blocked;
         public readonly MotionDiagnostics Diagnostics = new MotionDiagnostics();
@@ -96,6 +98,7 @@ namespace Net003
 
         public override void FixedUpdateNetwork()
         {
+            if (Retired) return;
             if (!Assigned && HasStateAuthority)
             {
                 if (Runner.CommittedPlayers.Count() != 2) return;

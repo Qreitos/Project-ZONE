@@ -1,14 +1,15 @@
-"""Prepare the private NET-003, NET-004 or NET-005 copy. Never edit either prerequisite worktree."""
+"""Prepare a private network trial copy. Never edit either prerequisite worktree."""
 from pathlib import Path
 import json
 import shutil
 import sys
 
 root = Path(__file__).resolve().parents[2]
-if sys.argv[2:] not in ([], ["net003"], ["net004"], ["net005"]):
-    sys.exit("Expected net003, net004 or net005")
+fixtures = {"net004": "Pickup", "net005": "Combat", "net006": "Extraction"}
+if len(sys.argv) > 3 or (len(sys.argv) == 3 and sys.argv[2] not in ("net003", *fixtures)):
+    sys.exit("Expected net003, net004, net005 or net006")
 task = sys.argv[2] if len(sys.argv) > 2 else "net003"
-location = {"net003": "NET-003/stability", "net004": "NET-004", "net005": "NET-005"}[task]
+location = "NET-003/stability" if task == "net003" else "NET-" + task[3:]
 game = root / "artifacts" / location / "verified/isolated"
 controls = Path(sys.argv[1]).resolve() / "game"
 assets = game / "Assets"
@@ -68,6 +69,6 @@ if "Net003.Probe" not in assemblies:
     config.write_text(json.dumps(settings, indent=4) + "\n")
 shutil.copytree(Path(__file__).parent / "Probe", assets / "Net003", dirs_exist_ok=True)
 if task != "net003":
-    name = "Pickup" if task == "net004" else "Combat"
+    name = fixtures[task]
     for folder, target in (("Probe", name), ("Tests", "Tests/" + name)):
         shutil.copytree(root / "tools" / location.lower() / folder, assets / "Net003" / target, dirs_exist_ok=True)
