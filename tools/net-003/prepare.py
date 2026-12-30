@@ -5,9 +5,9 @@ import shutil
 import sys
 
 root = Path(__file__).resolve().parents[2]
-fixtures = {"net004": "Pickup", "net005": "Combat", "net006": "Extraction"}
+fixtures = {"net004": "Pickup", "net005": "Combat", "net006": "Extraction", "net007": "Profiling"}
 if len(sys.argv) > 3 or (len(sys.argv) == 3 and sys.argv[2] not in ("net003", *fixtures)):
-    sys.exit("Expected net003, net004, net005 or net006")
+    sys.exit("Expected net003, net004, net005, net006 or net007")
 task = sys.argv[2] if len(sys.argv) > 2 else "net003"
 location = "NET-003/stability" if task == "net003" else "NET-" + task[3:]
 game = root / "artifacts" / location / "verified/isolated"

@@ -1,0 +1,149 @@
+#if UNITY_EDITOR || ZONE_DEVELOPMENT_SMOKE
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Fusion;
+using Net003;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Net007
+{
+    public sealed class ProfileProbe : MonoBehaviour
+    {
+#if UNITY_SERVER
+        private const GameMode Role = GameMode.Server;
+        private const string Initial = "Expedition_City";
+        private const int MapIndex = 1;
+#else
+        private const GameMode Role = GameMode.Client;
+        private const string Initial = "Lobby";
+        private const int MapIndex = 2;
+#endif
+        private double deadline;
+        private MotorAvatar owner;
+
+#if !UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Install()
+        {
+            var flags = Environment.GetCommandLineArgs();
+            if (!Debug.isDebugBuild || !flags.Contains("-net007")) return;
+            if (flags.Any(f => f.StartsWith("-net00", StringComparison.Ordinal) && f != "-net007") ||
+                flags.Contains("-zoneSmoke"))
+            {
+                Application.Quit(2);
+                return;
+            }
+            Application.runInBackground = true;
+            var root = new GameObject(nameof(ProfileProbe));
+            DontDestroyOnLoad(root);
+            root.AddComponent<ProfileProbe>();
+        }
+#endif
+        public static NetworkSimulationConfiguration Conditions(int delay, int jitter, int loss)
+        {
+            if (delay < 0 || delay > 200 || delay % 50 != 0 ||
+                (jitter != 0 && jitter != 10 && jitter != 30) ||
+                (loss != 0 && loss != 1 && loss != 3 && loss != 5)) throw new ArgumentException();
+            return new NetworkSimulationConfiguration
+            {
+                Enabled = delay + jitter + loss > 0,
+                DelayMin = delay / 1000d, DelayMax = delay / 1000d, AdditionalJitter = jitter / 1000d,
+                LossChanceMin = loss / 100d, LossChanceMax = loss / 100d, AdditionalLoss = 0, ReorderChance = 0
+            };
+        }
+
+        private void Collect(NetworkRunner runner, NetworkInput destination)
+        {
+            if (!owner) return;
+            int tick = runner.InputTick.Raw;
+            destination.Set(Intent.Scripted(tick, owner.Slot));
+            owner.Diagnostics.Created.Add(tick);
+        }
+
+        private async Task WaitFor(Func<bool> ready)
+        {
+            while (!ready())
+            {
+                if (Time.realtimeSinceStartupAsDouble >= deadline) throw new TimeoutException();
+                await Task.Yield();
+            }
+        }
+
+        private async void Start()
+        {
+            try
+            {
+                deadline = Time.realtimeSinceStartupAsDouble + 150;
+                await WaitFor(() => SceneManager.GetActiveScene().name == Initial);
+                var runner = gameObject.AddComponent<NetworkRunner>();
+                var args = Net001.Session.Configure(runner, Role, Environment.GetEnvironmentVariable);
+                args.CustomPhotonAppSettings.AppVersion = "zone-net007";
+                int Read(string key) => int.Parse(Environment.GetEnvironmentVariable("NET007_" + key));
+                int delay = Read("DELAY"), jitter = Read("JITTER"), loss = Read("LOSS");
+                args.Config.NetworkConditions = Conditions(delay, jitter, loss);
+                if (args.GameMode == GameMode.Client)
+                {
+                    var callbacks = gameObject.AddComponent<NetworkEvents>();
+                    callbacks.OnInput = new NetworkEvents.InputEvent();
+                    callbacks.OnInput.AddListener(Collect);
+                    runner.ProvideInput = true;
+                }
+                var start = runner.StartGame(args);
+                await WaitFor(() => start.IsCompleted);
+                var result = await start;
+                if (!result.Ok || runner.GameMode != Role || runner.TickRate != 30)
+                    throw new InvalidOperationException();
+                await WaitFor(() => SceneManager.GetActiveScene().path == Net001.Session.Map &&
+                    !runner.IsSceneManagerBusy);
+                var meter = FindObjectsByType<ProfileMeter>(FindObjectsInactive.Include).Single();
+                var players = meter.Players;
+                if (players.Length != 2 || players.Any(p => p.gameObject.scene.buildIndex != MapIndex))
+                    throw new InvalidOperationException();
+                await WaitFor(() => meter.Object && meter.Object.IsValid && meter.Runner == runner &&
+                    meter.HasStateAuthority == runner.IsServer && players.All(p => p.SpawnObserved &&
+                    p.Object && p.Object.IsValid && p.Runner == runner && p.HasStateAuthority == runner.IsServer));
+                Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss}");
+                await WaitFor(() => players.All(p => p.Assigned));
+                if (runner.IsClient)
+                {
+                    owner = players.Single(p => p.HasInputAuthority);
+                    owner.BindOpponent(players.Single(p => p != owner));
+                }
+                deadline = Time.realtimeSinceStartupAsDouble + 50;
+                await WaitFor(() => !runner.IsRunning || meter.Finished ||
+                    (runner.IsServer && runner.CommittedPlayers.Count() != 2));
+                if (!runner.IsRunning || !meter.Finished || players.Any(p => p.Accepted < ProfileMeter.Window))
+                    throw new InvalidOperationException();
+                if (runner.IsServer)
+                {
+                    foreach (var p in players)
+                    {
+                        var d = p.Diagnostics;
+                        Debug.Log($"ZONE NET007 slot={p.Slot} accepted={p.Accepted} blocked={p.Blocked} invalid={p.Invalid} missing={p.Missing} beforeFirst={d.BeforeFirst} gaps={d.Gaps.Count} reused={d.Repeated.Count} longestReuse={d.Repeated.Longest}");
+                    }
+                    await WaitFor(() => !runner.CommittedPlayers.Any());
+                }
+                else
+                {
+                    var remote = players.Single(p => p != owner);
+                    var d = owner.Diagnostics;
+                    var a = meter.Pulses;
+                    Debug.Log($"ZONE NET007 client={owner.Slot} received={a.Received} duplicates={a.Duplicates} reordered={a.Reordered} pairs={a.Pairs} jitterUs={a.JitterUs}");
+                    Debug.Log($"ZONE NET007 commands={d.Created.Count} predicted={owner.Predicted} presented={owner.Presented} replayed={owner.Replayed} corrections={owner.Corrections} maxMm={owner.MaxErrorMm} converged={owner.Converged} smooth={owner.Smoothed} delayErrors={remote.DelayErrors} blended={remote.Blended}");
+                    Debug.Log($"ZONE NET007 adjusted={d.Adjustments.Count} startup={d.Startup} gap={d.Gap} stop={d.Stop} mixed={d.Mixed} clean={d.Clean} unknown={d.Unknown}");
+                }
+                await runner.Shutdown(destroyGameObject: false);
+                Debug.Log($"ZONE NET007 passed={Role}");
+                Application.Quit(0);
+            }
+            catch (Exception ex)
+            {
+                Debug.Log($"ZONE NET007 failed={ex.GetType().Name}");
+                Application.Quit(1);
+            }
+        }
+    }
+}
+#endif
