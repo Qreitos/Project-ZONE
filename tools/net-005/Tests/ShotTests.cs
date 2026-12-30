@@ -240,6 +240,31 @@ namespace Net005.Tests
             finally { effect.Dispose(); }
         }
 
+        [TestCase(1, Outcome.Empty, 5, false, 1, false, "NotCancelled")]
+        [TestCase(1, Outcome.Empty, 5, false, 0, true, "NoFrame")]
+        [TestCase(1, Outcome.Empty, 5, false, 1, true, "OK")]
+        [TestCase(2, Outcome.Empty, 5, false, 1, true, "Count")]
+        [TestCase(1, Outcome.Invalid, 5, false, 1, true, "Result")]
+        [TestCase(1, Outcome.Empty, 4, false, 1, true, "Id")]
+        [TestCase(1, Outcome.Empty, 5, true, 1, true, "StillActive")]
+        public void FirstReplyIdentifiesExactFailedCheck(int count, Outcome result, int id,
+            bool visible, int frames, bool cancelled, string expected)
+        {
+            var reply = new Receipt { Id = id, Result = result };
+            Assert.AreEqual(expected, ShotDiagnostics.Check(count, reply, 5, Outcome.Empty, visible, frames, cancelled));
+        }
+
+        [Test]
+        public void OnlyRejectedShotsRequireCancellation()
+        {
+            foreach (Outcome result in new[] { Outcome.Miss, Outcome.Blocked, Outcome.Hit, Outcome.Killed, Outcome.Dead })
+            {
+                var reply = new Receipt { Id = 1, Result = result };
+                Assert.AreEqual(result == Outcome.Dead ? "NotCancelled" : "OK",
+                    ShotDiagnostics.Check(1, reply, 1, result, false, 1, false));
+            }
+        }
+
         [Test]
         public void CombatRangeIsWeaved() =>
             Assert.IsTrue(typeof(CombatRange).IsDefined(typeof(NetworkBehaviourWeavedAttribute), false));

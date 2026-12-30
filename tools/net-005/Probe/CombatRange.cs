@@ -15,6 +15,7 @@ namespace Net005
         public bool Ready { get; private set; }
         public bool Failed { get; private set; }
         public int Replies { get; private set; }
+        public double ReceivedAt { get; private set; }
         public Receipt Last { get; private set; }
 
         public override void Spawned() => Ready = true;
@@ -53,9 +54,15 @@ namespace Net005
         private Outcome Contact(Vector3 from, Vector3 to) => Trace(from, to,
             Players[0].GetComponent<CharacterController>(), Players[1].GetComponent<CharacterController>(), hits);
 
+        private void Fail(string reason)
+        {
+            if (!Failed) Debug.Log($"ZONE NET005 serverCheck={reason} tick={Runner.Tick.Raw}");
+            Failed = true;
+        }
+
         private void Deliver(int slot, Receipt receipt)
         {
-            if (!proof.Record(slot, receipt)) Failed = true;
+            if (!proof.Record(slot, receipt)) Fail("Evidence");
             Debug.Log($"ZONE NET005 slot={slot} id={receipt.Id} result={receipt.Result} start={receipt.Start} end={receipt.End} ammo={trial.Ammo} health={trial.Health} deaths={trial.Deaths}");
             RPC_Result(peers[slot], receipt);
         }
@@ -69,12 +76,15 @@ namespace Net005
             {
                 if (Players.Any(p => !p.SpawnObserved || !p.Assigned)) return;
                 peers = Players.Select(p => p.Object.InputAuthority).ToArray();
-                if (peers[0] == peers[1] || peers.Any(p => !p.IsRealPlayer)) Failed = true;
+                if (peers[0] == peers[1] || peers.Any(p => !p.IsRealPlayer)) Fail("Peers");
             }
             int now = Runner.Tick.Raw;
             for (int i = 0; i < 2; i++)
-                if (!Authorized(peers[i], Players[i].Object.InputAuthority, Runner.CommittedPlayers) ||
-                    Players[i].State.Tick != now) Failed = true;
+            {
+                if (!Authorized(peers[i], Players[i].Object.InputAuthority, Runner.CommittedPlayers))
+                    Fail("Authority");
+                else if (Players[i].State.Tick != now) Fail("MotorTick");
+            }
             if (Failed) return;
             Armed = true;
             var completed = trial.Advance(now, Runner.DeltaTime, Contact);
@@ -103,7 +113,7 @@ namespace Net005
             // The scripted weapon allows one pending command per peer. Fail closed on bursts.
             if (queued[slot].HasValue)
             {
-                if (!queued[slot].Value.Same(request)) Failed = true;
+                if (!queued[slot].Value.Same(request)) Fail("Burst");
                 return;
             }
             queued[slot] = request;
@@ -113,6 +123,7 @@ namespace Net005
         [Rpc(RpcSources.StateAuthority, RpcTargets.Proxies, Channel = RpcChannel.Reliable)]
         private void RPC_Result([RpcTarget] PlayerRef target, Receipt receipt)
         {
+            ReceivedAt = Time.realtimeSinceStartupAsDouble;
             Last = receipt;
             Replies++;
         }

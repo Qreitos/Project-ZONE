@@ -3,6 +3,22 @@ using UnityEngine;
 
 namespace Net005
 {
+    public static class ShotDiagnostics
+    {
+        public static string Check(int count, Receipt reply, int id, Outcome expected,
+            bool visibleAfterStop, int frames, bool cancelled)
+        {
+            if (count != 1) return "Count";
+            if (reply.Result != expected) return "Result";
+            if (reply.Id != id) return "Id";
+            if (visibleAfterStop) return "StillActive";
+            if (frames <= 0) return "NoFrame";
+            if ((expected == Outcome.Empty || expected == Outcome.Dead) && !cancelled)
+                return "NotCancelled";
+            return "OK";
+        }
+    }
+
     // One reusable local effect. It never writes to the simulated avatar or records hits.
     public sealed class ShotEffect : System.IDisposable
     {
@@ -11,6 +27,7 @@ namespace Net005
         private readonly Renderer renderer;
         private Vector3 origin, direction;
         private float time;
+        public float Age => Time.unscaledTime - time;
         public bool Visible => tracer.activeInHierarchy;
         public bool InView(Camera camera)
         {

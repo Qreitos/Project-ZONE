@@ -27,6 +27,8 @@ namespace Net005
 #if !UNITY_SERVER
         private ShotEffect effect;
         private int renders;
+        private int currentShot;
+        private string phase = "Setup";
 #endif
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -73,6 +75,8 @@ namespace Net005
 
         private async Task Shoot(int id, float angle, Outcome expected)
         {
+            currentShot = id;
+            phase = "Aim";
             yaw = angle;
             int baseline = owner.Accepted;
             // Keep the new heading through multiple confirmed motor steps before requesting fire.
@@ -80,22 +84,33 @@ namespace Net005
             var shot = new Shot { Id = id, Tick = runner.LatestServerTick.Raw, Yaw = angle };
             int before = range.Replies;
             int frames = renders;
+            phase = "Predict";
             effect.Predict(owner.State.Feet, shot);
             if (!effect.Visible) throw new InvalidOperationException();
+            phase = "First";
+            double sent = Time.realtimeSinceStartupAsDouble;
             range.RPC_Fire(shot);
             await WaitFor(() => range.Replies > before);
             var reply = range.Last;
+            double checkedAt = Time.realtimeSinceStartupAsDouble;
+            bool active = effect.Visible;
+            int ageMs = Mathf.RoundToInt(effect.Age * 1000);
             bool cancelled = effect.Stop();
-            if (range.Replies != before + 1 || reply.Result != expected || reply.Id != id || effect.Visible)
-                throw new InvalidOperationException();
-            bool predictedFrame = renders > frames;
-            bool rejected = expected == Outcome.Empty || expected == Outcome.Dead;
-            if (!predictedFrame || (rejected && !cancelled))
-                throw new InvalidOperationException();
+            int rendered = renders - frames;
+            int count = range.Replies - before;
+            var check = ShotDiagnostics.Check(count, reply, id, expected, effect.Visible, rendered, cancelled);
+            int responseMs = (int)Math.Round((range.ReceivedAt - sent) * 1000);
+            int resumeMs = (int)Math.Round((checkedAt - range.ReceivedAt) * 1000);
+            Debug.Log($"ZONE NET005 check={check} slot={owner.Slot} id={id} actualId={reply.Id} expected={expected} actual={reply.Result} count={count} responseMs={responseMs} resumeMs={resumeMs} ageMs={ageMs} frames={rendered} active={(active ? 1 : 0)} cancelled={(cancelled ? 1 : 0)}");
+            if (check != "OK") throw new InvalidOperationException();
+            phase = "Retry";
             range.RPC_Fire(shot);
             await WaitFor(() => range.Replies > before + 1);
             if (range.Replies != before + 2 || !range.Last.Equals(reply) || effect.Predictions != id)
+            {
+                Debug.Log($"ZONE NET005 retry={id} count={range.Replies - before} same={(range.Last.Equals(reply) ? 1 : 0)} effects={effect.Predictions}");
                 throw new InvalidOperationException();
+            }
             Debug.Log($"ZONE NET005 client={owner.Slot} id={id} result={reply.Result} start={reply.Start} end={reply.End} effects={effect.Predictions} frame=1 cleared=1 cancelled={(cancelled ? 1 : 0)}");
         }
 
@@ -114,9 +129,11 @@ namespace Net005
             }
             else
             {
+                phase = "Death";
                 await WaitFor(() => range.TargetDead);
                 await Shoot(1, 270, Outcome.Dead);
             }
+            phase = "Complete";
             await WaitFor(() => range.Complete && range.TargetDead);
             Debug.Log($"ZONE NET005 confirmed={owner.Slot} dead=1 replies={range.Replies}");
         }
@@ -163,12 +180,18 @@ namespace Net005
                     effect = null;
                 }
 #endif
+#if !UNITY_SERVER
+                phase = "Shutdown";
+#endif
                 await runner.Shutdown(destroyGameObject: false);
                 Debug.Log($"ZONE NET005 passed={Role}");
                 Application.Quit(0);
             }
             catch (Exception ex)
             {
+#if !UNITY_SERVER
+                Debug.Log($"ZONE NET005 phase={phase} id={currentShot}");
+#endif
                 Debug.Log($"ZONE NET005 failed={ex.GetType().Name}");
                 Application.Quit(1);
             }

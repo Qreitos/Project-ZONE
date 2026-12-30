@@ -10,7 +10,8 @@ root = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("movement", root / "tools/net-003/run-live.py")
 movement = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(movement)
-receipt = (r"id=[1-5] result=(?:Miss|Blocked|Hit|Killed|Dead|Empty|Invalid|Conflict|Cooldown)"
+outcome = r"(?:Miss|Blocked|Hit|Killed|Dead|Empty|Invalid|Conflict|Cooldown)"
+receipt = (rf"id=[1-5] result={outcome}"
            r" start=-?\d{1,10} end=-?\d{1,10}")
 
 
@@ -20,6 +21,14 @@ class Player(movement.Player):
     evidence = re.compile(
         r"ZONE (?:NET001 admission=(?:accepted|refused)|NET005 (?:ready=(?:Server|Client) rate=30"
         r"|passed=(?:Server|Client)|failed=[A-Za-z]+Exception"
+        r"|check=(?:OK|Count|Result|Id|StillActive|NoFrame|NotCancelled) slot=[01] id=[1-5]"
+        r" actualId=-?[0-9]{1,10}"
+        rf" expected={outcome} actual=(?:Flying|{outcome})"
+        r" count=[0-9]{1,10} responseMs=-?[0-9]{1,10} resumeMs=-?[0-9]{1,10}"
+        r" ageMs=-?[0-9]{1,10} frames=[0-9]{1,10} active=[01] cancelled=[01]"
+        r"|retry=[1-5] count=[0-9]{1,10} same=[01] effects=[0-9]{1,10}"
+        r"|phase=(?:Setup|Aim|Predict|First|Retry|Death|Complete|Shutdown) id=[0-5]"
+        r"|serverCheck=(?:Authority|MotorTick|Peers|Evidence|Burst) tick=-?[0-9]{1,10}"
         rf"|slot=[01] {receipt} ammo=[0-4] health=[0-2] deaths=[01]"
         rf"|client=[01] {receipt} effects=[1-5] frame=[01] cleared=1 cancelled=[01]"
         r"|confirmed=[01] dead=1 replies=(?:2|10)))")
@@ -34,7 +43,8 @@ class Player(movement.Player):
 
 
 def allowed(server, line):
-    forbidden = ("client=", "confirmed=") if server else ("slot=", "admission=")
+    forbidden = (("client=", "confirmed=", "check=", "phase=", "retry=") if server
+                 else ("slot=", "admission=", "serverCheck="))
     return not line.startswith(forbidden)
 
 
@@ -47,6 +57,8 @@ def verify(server, clients):
     for player in [server, *clients]:
         if not all(allowed(player is server, line) for line in player.lines):
             raise SystemExit("Evidence from wrong role")
+        if any(line.startswith(("failed=", "serverCheck=", "phase=", "retry=")) for line in player.lines):
+            raise SystemExit("Failure reported during trial")
     if server.lines.count("admission=accepted") != 2 or server.has("admission=refused"):
         raise SystemExit("Unexpected admissions")
     if len(clients) != 2 or len(rows(server, "slot=")) != 12:
@@ -60,6 +72,10 @@ def verify(server, clients):
         if len(peers) != 1 or len(rows(peers[0], "confirmed=")) != 1:
             raise SystemExit("Missing or duplicated death confirmation")
         local = rows(peers[0], "client=")
+        # The original Windows build only emits the final report for each shot.
+        checks = rows(peers[0], "check=")
+        if checks and len(checks) != len(cases):
+            raise SystemExit("Missing or duplicated first reply")
         decisions = rows(server, f"slot={slot} ")
         if len(decisions) != 2 * len(cases) or len(local) != len(cases):
             raise SystemExit("Missing or duplicated shot evidence")
@@ -86,6 +102,13 @@ def verify(server, clients):
             if report["effects"] != first["id"] or report["cleared"] != "1" or \
                     report["frame"] != "1" or (not flight and report["cancelled"] != "1"):
                 raise SystemExit("Missing or duplicated prediction")
+            if checks:
+                check = checks[index]
+                expected = dict(check="OK", slot=str(slot), id=first["id"], actualId=first["id"],
+                                expected=result, actual=result, count="1", cancelled=report["cancelled"])
+                if not expected.items() <= check.items() or int(check["frames"]) < 1 or \
+                        (check["cancelled"] == "1" and check["active"] != "1"):
+                    raise SystemExit("First reply and final report disagree")
 
 
 def run(app):
