@@ -106,6 +106,60 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(["02-buffer1-100-00-3"] if regression else [], summary["failedProfiles"])
                 self.assertEqual(regression, runs[1].name.endswith(".failed.json"))
 
+    def test_buffer_baseline_pairs_profiles_and_checks_each_variant_independently(self):
+        def replay(app, profile, buffer):
+            server = self.server.copy()
+            clients = [lines.copy() for lines in self.clients]
+            server[0] = trial.ready("Server", profile, buffer)
+            for lines in clients:
+                lines[0] = trial.ready("Client", profile, buffer)
+            if profile == (150, 0, 0):
+                for slot in (0, 1):
+                    if failure == (buffer, slot):
+                        continue
+                    server[5 + slot] = server[5 + slot].replace("120000 p95Us=121000", "122000 p95Us=124000")
+            elif buffer:
+                server[5] = server[5].replace("120000 p95Us=121000", "119800 p95Us=121300")
+            if failure == "movement" and run.call_count == 3:
+                clients[0][2] = clients[0][2].replace("converged=53", "converged=0")
+            return trial.verify(server, clients, profile, buffer)
+
+        for failure, message in ((None, None), ((0, 0), "delay effect unconfirmed default"),
+                                 ((0, 1), "delay effect unconfirmed default"),
+                                 ((1, 0), "delay effect unconfirmed extraTick"),
+                                 ((1, 1), "delay effect unconfirmed extraTick"),
+                                 ("movement", "failed profiles 03-buffer1-050-00-0")):
+            with (self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory,
+                  patch.object(trial, "output", Path(directory)),
+                  patch.object(trial, "run", side_effect=replay) as run,
+                  patch.object(trial.movement, "prompt", return_value="synthetic-input") as prompt,
+                  patch.object(trial.movement, "stop_players") as stop,
+                  patch.object(trial.os, "umask"), patch.object(trial.resource, "setrlimit"),
+                  patch("sys.argv", ["run-live.py", "--buffer-baseline"]), patch("builtins.print") as log):
+                if message:
+                    with self.assertRaisesRegex(SystemExit, message):
+                        trial.main()
+                else:
+                    trial.main()
+                self.assertEqual(message is None, any(c.args[0] == "NET007 verified" for c in log.call_args_list))
+                prompt.assert_called_once()
+                self.assertEqual(16, stop.call_count)
+                folder, = Path(directory).glob("run.*")
+                runs = [json.loads(p.read_text()) for p in sorted(folder.glob("*-buffer*.json"))]
+                self.assertEqual([0, 1, 1, 0] * 4, [r["bufferTicks"] for r in runs])
+                self.assertEqual([p for p in trial.baseline for _ in range(2)],
+                                 [(r["delayMs"], r["jitterMs"], r["lossPercent"]) for r in runs])
+                summary = json.loads((folder / "buffer-baseline.json").read_text())
+                self.assertEqual(8, len(summary["pairs"]))
+                self.assertEqual([dict(p50Us=-200, p95Us=300), dict(p50Us=0, p95Us=0)],
+                                 summary["pairs"][0]["extraMinusDefaultRttBySlot"])
+                self.assertEqual(480, summary["pairs"][0]["default"]["playerTicks"])
+                self.assertEqual(["03-buffer1-050-00-0"] if failure == "movement" else [], summary["failedProfiles"])
+                self.assertEqual(failure == "movement", (folder / "03-buffer1-050-00-0.failed.json").exists())
+                for i, variant in enumerate(("default", "extraTick")):
+                    self.assertEqual([failure != (i, slot) for slot in (0, 1)],
+                                     [r["separated"] for r in summary["delayChecks"][variant]])
+
     def test_verifies_both_orders_and_separates_delivery_from_gaps(self):
         for line in self.server + self.clients[0]:
             prefix = "ZONE NET001 " if line.startswith("admission") else "ZONE NET007 "
@@ -314,6 +368,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_repeat_rejects_unbounded_or_ambiguous_runs_before_prompt(self):
         for args in (["--repeat", "3"], ["--matrix", "--repeat", "2"], ["--compare-buffer", "--repeat", "2"],
+                     ["--buffer-baseline", "--repeat", "2"],
                      ["--profile", "100", "0", "0", "--repeat", "0"],
                      ["--profile", "100", "0", "0", "--repeat", "11"]):
             with patch("sys.argv", ["run-live.py", *args]), patch.object(trial.movement, "prompt") as prompt:

@@ -285,6 +285,19 @@ def buffer_summary(results):
                 sessionCorrections=sum(m["corrections"] for m in moves))
 
 
+def paired_baseline(results):
+    pairs = []
+    for profile in baseline:
+        original, extra = (results[ticks][profile] for ticks in (0, 1))
+        deltas = [{key: b["rtt"][key] - a["rtt"][key] for key in ("p50Us", "p95Us")}
+                  for a, b in zip(original["players"], extra["players"])]
+        pairs.append(dict(delayMs=profile[0], jitterMs=profile[1], lossPercent=profile[2],
+                          default=buffer_summary([original]), extraTick=buffer_summary([extra]),
+                          extraMinusDefaultRttBySlot=deltas))
+    return dict(pairs=pairs, delayChecks=dict(default=delay_comparison(results[0]),
+                                             extraTick=delay_comparison(results[1])))
+
+
 def run(app, profile, buffer):
     a, b, room = (str(uuid.uuid4()) for _ in range(3))
     delay, jitter, loss = map(str, profile)
@@ -310,6 +323,8 @@ def main():
     group.add_argument("--matrix", action="store_true", help="Run all 60 symmetric profiles")
     group.add_argument("--compare-buffer", action="store_true",
                        help="Compare default and +1 input receive tick in three pairs at 100 ms / 0 ms / 3%%")
+    group.add_argument("--buffer-baseline", action="store_true",
+                       help="Compare default and +1 input receive tick for each of the eight baseline profiles")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat one profile in independent sessions (1–10)")
     args = parser.parse_args()
     require(1 <= args.repeat <= 10 and (args.profile or args.repeat == 1),
@@ -321,6 +336,9 @@ def main():
     plan = [(profile, 0) for profile in profiles]
     if args.compare_buffer:
         plan = [((100, 0, 3), ticks) for ticks in (0, 1, 1, 0, 0, 1)]
+    elif args.buffer_baseline:
+        plan = [(profile, ticks) for i, profile in enumerate(baseline)
+                for ticks in ((0, 1) if i % 2 == 0 else (1, 0))]
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     app = movement.prompt(task="NET-007")
@@ -328,11 +346,12 @@ def main():
     print(folder)
     results = {}
     by_buffer = {0: [], 1: []}
+    paired = {0: {}, 1: {}}
     failures = []
     for i, (profile, buffer) in enumerate(plan, 1):
         print(f"NET007 {i}/{len(plan)}", *profile, f"buffer={buffer}", flush=True)
         name = "%03d-%02d-%d" % profile
-        if args.compare_buffer:
+        if args.compare_buffer or args.buffer_baseline:
             name = f"{i:02d}-buffer{buffer}-" + name
         elif args.repeat > 1:
             name = f"{i:02d}-" + name
@@ -350,8 +369,20 @@ def main():
         (folder / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n")
         if args.compare_buffer:
             by_buffer[buffer].append(result)
+        elif args.buffer_baseline:
+            paired[buffer][profile] = result
         elif not args.profile:
             results[profile] = result
+    if args.buffer_baseline:
+        summary = paired_baseline(paired)
+        summary["failedProfiles"] = failures
+        (folder / "buffer-baseline.json").write_text(json.dumps(summary, indent=2) + "\n")
+        require(not failures, "NET007 failed profiles " + ", ".join(failures))
+        for variant, checks in summary["delayChecks"].items():
+            require(checks and all(row["separated"] for row in checks),
+                    "NET007 delay effect unconfirmed " + variant)
+        print("NET007 verified", len(plan))
+        return
     if args.compare_buffer:
         summary = dict(failedProfiles=failures, default=buffer_summary(by_buffer[0]),
                        extraTick=buffer_summary(by_buffer[1]))
