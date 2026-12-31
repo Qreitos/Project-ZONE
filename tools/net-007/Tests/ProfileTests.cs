@@ -9,6 +9,34 @@ namespace Net007.Tests
     public sealed class ProfileTests
     {
         [Test]
+        public void FusionNotificationsMatchPlayerAndTickAcrossRollover()
+        {
+            var audit = new FusionInputAudit();
+            var a = Fusion.PlayerRef.FromIndex(0);
+            var b = Fusion.PlayerRef.FromIndex(1);
+            audit.Missing(a, int.MaxValue - 1);
+            audit.Missing(a, int.MaxValue);
+            audit.Missing(a, int.MaxValue);
+            audit.Missing(b, int.MinValue);
+            for (int i = 0; i < ProfileMeter.Window; i++)
+                audit.Record(unchecked(int.MaxValue + i), i == 0 ? '0' : '1', i == 1 ? '2' : '1');
+            string rest = new string('1', ProfileMeter.Window - 2);
+            string zeros = new string('0', ProfileMeter.Window - 2);
+            Assert.AreEqual($"fusion=0 first=2147483647 observed=01{rest} missing=10{zeros}", audit.Report(0, a));
+            Assert.AreEqual($"fusion=1 first=2147483647 observed=12{rest} missing=01{zeros}", audit.Report(1, b));
+        }
+
+        [Test]
+        public void FusionAuditRejectsIncompleteAndNonContiguousEvidence()
+        {
+            var audit = new FusionInputAudit();
+            audit.Record(20, '1', '1');
+            Assert.Throws<InvalidOperationException>(() => audit.Record(20, '1', '1'));
+            Assert.Throws<InvalidOperationException>(() => audit.Record(22, '1', '1'));
+            Assert.Throws<InvalidOperationException>(() => audit.Report(0, Fusion.PlayerRef.FromIndex(0)));
+        }
+
+        [Test]
         public void InputTimelineKeepsTickOrderAndSplitsLongRunsWithoutTruncation()
         {
             var source = new InputTimeline();

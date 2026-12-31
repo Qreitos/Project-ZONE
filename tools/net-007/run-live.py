@@ -28,7 +28,8 @@ schemas = {
     "rtt": "rtt windowGaps " + ranks,
     "slot": "slot accepted blocked invalid missing beforeFirst gaps reused longestReuse",
     "client": "client received duplicates reordered pairs jitterUs",
-    "commands": "commands predicted presented replayed corrections maxMm converged smooth delayErrors blended",
+    "commands": ("commands readbackFailures predicted presented replayed corrections maxMm "
+                 "converged smooth delayErrors blended"),
     "adjusted": "adjusted startup gap stop mixed clean unknown",
     "lastMm": ("lastMm ageTicks acrossGap historyMisses lastOffset matches furtherCorrections "
                "misses firstMatch trailingMatches"),
@@ -41,10 +42,11 @@ samples = {
     "simulated": r"[0-9]{1,10},[0-9]{1,6},[0-9]{1,6},[012],[012]",
 }
 chunks = {name: re.compile(rf"{name}={row}(?:;{row}){{0,15}}") for name, row in samples.items()}
+fusion = re.compile(rf"fusion=([01]) first=([0-9]{{1,10}}) observed=([012]{{{window}}}) missing=([01]{{{window}}})")
 markers = re.compile(
     r"ZONE (?:NET001 admission=(?:accepted|refused)|NET007 (?:ready=(?:Server|Client) rate=30"
     r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9]|passed=(?:Server|Client)"
-    r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in (*fields.values(), *chunks.values())) + "))")
+    r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in (*fields.values(), *chunks.values(), fusion)) + "))")
 
 
 class Player(movement.Player):
@@ -54,7 +56,7 @@ class Player(movement.Player):
 
     def accept_marker(self, line):
         match = super().accept_marker(line)
-        if match and line.startswith(("ZONE NET007 created=", "ZONE NET007 simulated=")):
+        if match and line.startswith(("ZONE NET007 created=", "ZONE NET007 simulated=", "ZONE NET007 fusion=")):
             # Keep the detailed trace in memory and print only the usual summaries.
             self.lines.append(line.split(" ", 2)[2])
             return False
@@ -170,12 +172,29 @@ def input_evidence(simulation, commands, slot, inputs, expected_gaps):
                 gaps=gaps)
 
 
+def fusion_evidence(line, slot, first_tick, gaps):
+    match = fusion.fullmatch(line)
+    require(match and int(match[1]) == slot and int(match[2]) == first_tick, "Misaligned Fusion trace")
+    observed, missing = match[3], match[4]
+    offsets = {gap["offset"] for gap in gaps}
+    for gap in gaps:
+        index = gap["offset"]
+        gap["runnerInput"] = ("unavailable", "valid", "invalid")[int(observed[index])]
+        gap["missingCallback"] = missing[index] == "1"
+    # The callback reports the runner tick at invocation. Do not shift it to fit the motor trace.
+    return dict(valid=observed.count("1"), unavailable=observed.count("0"), invalid=observed.count("2"),
+                missingCallbacks=missing.count("1"),
+                callbackWithoutGap=[i for i, flag in enumerate(missing) if flag == "1" and i not in offsets],
+                unavailableWithoutGap=[i for i, flag in enumerate(observed) if flag == "0" and i not in offsets],
+                invalidOffsets=[i for i, flag in enumerate(observed) if flag == "2"])
+
+
 def verify(server, clients, profile):
-    require(len(server) > 10 and server[:3] == [ready("Server", profile)] + ["admission=accepted"] * 2
+    require(len(server) > 12 and server[:3] == [ready("Server", profile)] + ["admission=accepted"] * 2
             and server[-1] == "passed=Server", "Incomplete server session")
     timing = parse(server[3], "ticks")
     traffic = parse(server[4], "bytesIn")
-    simulation = timeline(server[9:-1], "simulated", window)
+    simulation = timeline(server[11:-1], "simulated", window)
     distribution(timing)
     require(timing["ticks"] == window and timing["elapsedUs"] > 0 and
             0 < timing["maxBatch"] <= window <= timing["maxBatch"] * timing["updates"] and
@@ -215,15 +234,18 @@ def verify(server, clients, profile):
             sum(value for key, value in corrections.items() if key != "adjusted") == corrections["adjusted"],
             "Inconsistent corrections")
         check_finished(inputs, movement_stats)
+        require(movement_stats["readbackFailures"] <= movement_stats["commands"], "Invalid input readback count")
         server_ok = inputs["blocked"] == 5 and inputs["invalid"] == 0 and inputs["longestReuse"] <= 2
         client_ok = (all(movement_stats[k] > 0 for k in (
             "commands", "predicted", "presented", "replayed", "corrections", "converged", "smooth")) and
-            movement_stats["delayErrors"] == 0 and movement_stats["blended"] >= 2 and
+            movement_stats["readbackFailures"] == 0 and movement_stats["delayErrors"] == 0 and
+            movement_stats["blended"] >= 2 and
             movement_stats["maxMm"] > 1)
         # Both avatars start counting on assignment. This includes warm-up and drain.
         ticks = inputs["accepted"] + inputs["missing"] + inputs["invalid"]
         check_follow_up(follow_up, movement_stats, ticks)
         evidence = input_evidence(simulation, commands, slot, inputs, rtt["windowGaps"])
+        evidence["fusion"] = fusion_evidence(server[9 + slot], slot, simulation[0][0], evidence["gaps"])
         slots[slot] = dict(rtt=rtt, pulses=pulse, followUp=follow_up, inputWindow=evidence, session=dict(
             serverTicks=ticks, inputs=inputs, movement=movement_stats, trace=corrections,
             serverPassed=server_ok, clientPassed=client_ok))

@@ -51,6 +51,7 @@ namespace Net007
         }
 
 #if UNITY_EDITOR || UNITY_SERVER
+        public readonly FusionInputAudit Audit = new FusionInputAudit();
         private ServerProfile profile;
         private long started;
         private int tail;
@@ -81,6 +82,7 @@ namespace Net007
             }
             int sequence = profile.Count;
             profile.Tick(Stopwatch.GetTimestamp() - started, Runner);
+            Audit.Capture(Runner, Players);
             var info = RPC_Pulse(sequence);
             if ((info.SendMessageResult & RpcSendMessageResult.MaskNotSent) != 0)
                 throw new InvalidOperationException();

@@ -23,6 +23,7 @@ namespace Net007
         private double deadline;
         private MotorAvatar owner;
         private InputTimeline inputs;
+        private int readbackFailures;
 
 #if !UNITY_EDITOR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -59,8 +60,12 @@ namespace Net007
         {
             if (!owner) return;
             int tick = runner.InputTick.Raw;
-            destination.Set(Intent.Scripted(tick, owner.Slot));
+            var command = Intent.Scripted(tick, owner.Slot);
+            destination.Set(command);
             inputs?.Created(tick, InputTimeline.NowMs, unchecked(tick - runner.LatestServerTick.Raw));
+            if (!destination.TryGet<Intent>(out var saved) || saved.Tick != tick || saved.Keys != command.Keys ||
+                saved.Posture != command.Posture || saved.Yaw != command.Yaw || saved.Pitch != command.Pitch)
+                readbackFailures++;
             owner.Diagnostics.Created.Add(tick);
         }
 
@@ -93,6 +98,10 @@ namespace Net007
                     callbacks.OnInput.AddListener(Collect);
                     runner.ProvideInput = true;
                 }
+#if UNITY_SERVER
+                var serverEvents = gameObject.GetComponent<NetworkEvents>();
+                serverEvents.OnInputMissing ??= new NetworkEvents.InputPlayerEvent();
+#endif
                 var start = runner.StartGame(args);
                 await WaitFor(() => start.IsCompleted);
                 var result = await start;
@@ -107,6 +116,13 @@ namespace Net007
                 await WaitFor(() => meter.Object && meter.Object.IsValid && meter.Runner == runner &&
                     meter.HasStateAuthority == runner.IsServer && players.All(p => p.SpawnObserved &&
                     p.Object && p.Object.IsValid && p.Runner == runner && p.HasStateAuthority == runner.IsServer));
+#if UNITY_SERVER
+                void Missing(NetworkRunner source, PlayerRef player, NetworkInput unused)
+                {
+                    if (source == runner) meter.Audit.Missing(player, source.Tick.Raw);
+                }
+                serverEvents.OnInputMissing.AddListener(Missing);
+#endif
                 Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss}");
                 await WaitFor(() => players.All(p => p.Assigned));
                 if (runner.IsClient)
@@ -127,6 +143,11 @@ namespace Net007
                         var d = p.Diagnostics;
                         Debug.Log($"ZONE NET007 slot={p.Slot} accepted={p.Accepted} blocked={p.Blocked} invalid={p.Invalid} missing={p.Missing} beforeFirst={d.BeforeFirst} gaps={d.Gaps.Count} reused={d.Repeated.Count} longestReuse={d.Repeated.Longest}");
                     }
+#if UNITY_SERVER
+                    serverEvents.OnInputMissing.RemoveListener(Missing);
+                    foreach (var p in players)
+                        Debug.Log("ZONE NET007 " + meter.Audit.Report(p.Slot, p.Object.InputAuthority));
+#endif
                     await WaitFor(() => !runner.CommittedPlayers.Any());
                 }
                 else
@@ -136,7 +157,7 @@ namespace Net007
                     var d = owner.Diagnostics;
                     var a = meter.Pulses;
                     Debug.Log($"ZONE NET007 client={owner.Slot} received={a.Received} duplicates={a.Duplicates} reordered={a.Reordered} pairs={a.Pairs} jitterUs={a.JitterUs}");
-                    Debug.Log($"ZONE NET007 commands={d.Created.Count} predicted={owner.Predicted} presented={owner.Presented} replayed={owner.Replayed} corrections={owner.Corrections} maxMm={owner.MaxErrorMm} converged={owner.Converged} smooth={owner.Smoothed} delayErrors={remote.DelayErrors} blended={remote.Blended}");
+                    Debug.Log($"ZONE NET007 commands={d.Created.Count} readbackFailures={readbackFailures} predicted={owner.Predicted} presented={owner.Presented} replayed={owner.Replayed} corrections={owner.Corrections} maxMm={owner.MaxErrorMm} converged={owner.Converged} smooth={owner.Smoothed} delayErrors={remote.DelayErrors} blended={remote.Blended}");
                     Debug.Log($"ZONE NET007 adjusted={d.Adjustments.Count} startup={d.Startup} gap={d.Gap} stop={d.Stop} mixed={d.Mixed} clean={d.Clean} unknown={d.Unknown}");
                     using var followUp = new ConvergenceWindow(d);
                     await WaitFor(() => !runner.IsRunning || followUp.Complete);

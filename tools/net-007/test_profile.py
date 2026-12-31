@@ -26,13 +26,15 @@ class EvidenceTests(unittest.TestCase):
             *[f"rtt={i} windowGaps=2 p50Us=120000 p95Us=121000 p99Us=130000 maxUs=134000" for i in range(2)],
             *[f"slot={i} accepted=311 blocked=5 invalid=0 missing=12 beforeFirst=8 gaps=4 reused=3 longestReuse=2"
               for i in range(2)],
+            *[f"fusion={i} first=0 observed=" + "1" * 38 + "00" + "1" * 200 +
+              " missing=" + "0" * 38 + "11" + "0" * 200 for i in range(2)],
             *chunks("simulated", [f"{i},{i*33+1000},{i*33+1001}," + ("2,2" if i in (38, 39) else "0,0")
                                   for i in range(240)]),
             "passed=Server"]
         self.clients = [[
             "ready=Client rate=30 delay=100 jitter=10 loss=0",
             f"client={i} received=239 duplicates=0 reordered=1 pairs=236 jitterUs=3600",
-            "commands=330 predicted=306 presented=405 replayed=562 corrections=6 maxMm=55 "
+            "commands=330 readbackFailures=0 predicted=306 presented=405 replayed=562 corrections=6 maxMm=55 "
             "converged=53 smooth=234 delayErrors=0 blended=405",
             "adjusted=6 startup=0 gap=1 stop=5 mixed=0 clean=0 unknown=0",
             "lastMm=42 ageTicks=55 acrossGap=0 historyMisses=0 lastOffset=30 matches=30 "
@@ -60,9 +62,40 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(70, evidence["availableMedianMs"])
         self.assertEqual(2, evidence["longestGap"])
         self.assertEqual([38, 39], [gap["offset"] for gap in evidence["gaps"]])
+        self.assertEqual(2, evidence["fusion"]["missingCallbacks"])
+        self.assertEqual(238, evidence["fusion"]["valid"])
+        self.assertTrue(all(g["missingCallback"] and g["runnerInput"] == "unavailable" for g in evidence["gaps"]))
         self.assertNotIn("1000,1001", json.dumps(result))
         self.clients.reverse()
         self.assertEqual(result, self.verify())
+
+    def test_preserves_disagreement_and_does_not_infer_late_arrival(self):
+        gaps = [{"offset": 1}, {"offset": 2}]
+        line = "fusion=0 first=4294967295 observed=012" + "1" * 237 + " missing=101" + "0" * 237
+        summary = trial.fusion_evidence(line, 0, 4294967295, gaps)
+        self.assertEqual([0], summary["callbackWithoutGap"])
+        self.assertEqual([0], summary["unavailableWithoutGap"])
+        self.assertEqual([2], summary["invalidOffsets"])
+        self.assertEqual("valid", gaps[0]["runnerInput"])
+        self.assertFalse(gaps[0]["missingCallback"])
+        self.assertEqual("invalid", gaps[1]["runnerInput"])
+        self.assertTrue(gaps[1]["missingCallback"])
+
+    def test_fusion_trace_must_match_slot_start_and_complete_window(self):
+        original = self.server[9]
+        for line in (self.server[10], original.replace("first=0", "first=1"), original[:-1],
+                     original + "0", original.replace("observed=1", "observed=3", 1)):
+            self.server[9] = line
+            with self.assertRaisesRegex(SystemExit, "Misaligned Fusion trace"):
+                self.verify()
+        self.server[9] = original
+        self.clients[0][2] = self.clients[0][2].replace("readbackFailures=0", "readbackFailures=1")
+        with self.assertRaises(trial.MovementRegression) as failure:
+            self.verify()
+        self.assertFalse(failure.exception.result["players"][1]["session"]["clientPassed"])
+        self.clients[0][2] = self.clients[0][2].replace("readbackFailures=1", "readbackFailures=331")
+        with self.assertRaisesRegex(SystemExit, "Invalid input readback count"):
+            self.verify()
 
     def test_timing_separates_late_missing_and_early_commands_across_rollover(self):
         simulation = [((i - 1) % 2**32, 100 + i * 33, 101 + i * 33, state, 0)
