@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import resource
+from statistics import median
+import time
 import tempfile
 import uuid
 
@@ -28,14 +30,21 @@ schemas = {
     "client": "client received duplicates reordered pairs jitterUs",
     "commands": "commands predicted presented replayed corrections maxMm converged smooth delayErrors blended",
     "adjusted": "adjusted startup gap stop mixed clean unknown",
+    "lastMm": ("lastMm ageTicks acrossGap historyMisses lastOffset matches furtherCorrections "
+               "misses firstMatch trailingMatches"),
 }
 number = r"[0-9]{1,15}"
 fields = {key: re.compile(" ".join(name + "=" + number for name in schema.split()))
           for key, schema in schemas.items()}
+samples = {
+    "created": r"[0-9]{1,10},[0-9]{1,6},-?[0-9]{1,10}",
+    "simulated": r"[0-9]{1,10},[0-9]{1,6},[0-9]{1,6},[012],[012]",
+}
+chunks = {name: re.compile(rf"{name}={row}(?:;{row}){{0,15}}") for name, row in samples.items()}
 markers = re.compile(
     r"ZONE (?:NET001 admission=(?:accepted|refused)|NET007 (?:ready=(?:Server|Client) rate=30"
     r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9]|passed=(?:Server|Client)"
-    r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in fields.values()) + "))")
+    r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in (*fields.values(), *chunks.values())) + "))")
 
 
 class Player(movement.Player):
@@ -45,6 +54,10 @@ class Player(movement.Player):
 
     def accept_marker(self, line):
         match = super().accept_marker(line)
+        if match and line.startswith(("ZONE NET007 created=", "ZONE NET007 simulated=")):
+            # Keep the detailed trace in memory and print only the usual summaries.
+            self.lines.append(line.split(" ", 2)[2])
+            return False
         if not match and line.startswith(("ZONE NET007 ", "ZONE NET001 admission=")):
             self.error = True
         return match
@@ -85,11 +98,84 @@ def check_finished(inputs, movement_stats):
             "Inconsistent maximum correction")
 
 
+def check_follow_up(row, movement_stats, ticks):
+    last = row["lastMm"]
+    require(row["acrossGap"] in (0, 1) and row["ageTicks"] <= ticks and
+            ((movement_stats["corrections"] > 0 and 1 < last <= movement_stats["maxMm"]) or
+             (not movement_stats["corrections"] and
+              last == row["ageTicks"] == row["acrossGap"] == row["historyMisses"] == 0)),
+            "Inconsistent last correction")
+    matches = row["matches"]
+    other = row["furtherCorrections"] + row["misses"]
+    first, end, trailing = row["firstMatch"], row["lastOffset"], row["trailingMatches"]
+    require(matches + other <= end <= 30 and (end == 0) == (matches + other == 0) and
+            trailing <= matches, "Inconsistent follow-up counts")
+    if matches == 0:
+        require(first == 0, "Inconsistent follow-up without matches")
+    elif trailing == matches:
+        # Every non-match precedes the first match. A lone match must be last.
+        require(other < first <= end - matches + 1 and (matches > 1 or first == end),
+                "Inconsistent follow-up ending")
+    else:
+        # At least one non-match must fit after the first match.
+        require(other > 0 and 1 <= first <= end - matches, "Inconsistent follow-up order")
+
+
+def timeline(lines, name, count):
+    require(len(lines) == (count + 15) // 16, "Incomplete " + name + " timeline")
+    rows = []
+    for line in lines:
+        require(chunks[name].fullmatch(line), "Malformed " + name + " timeline")
+        for sample in line.split("=")[1].split(";"):
+            row = tuple(map(int, sample.split(",")))
+            require(row[0] < 2**32 and row[1] <= 300000 and (not rows or row[1] >= rows[-1][1]),
+                    "Invalid input tick or clock")
+            rows.append(row)
+    require(len(rows) == count, "Inconsistent " + name + " count")
+    return rows
+
+
+def input_evidence(simulation, commands, slot, inputs, expected_gaps):
+    # Fusion can request the same tick again. Use the first creation, not the retry.
+    first = {}
+    for tick, made, lead in commands:
+        require(-2**31 <= lead < 2**31, "Invalid command lead")
+        first.setdefault(tick, (made, lead))
+    gaps, available = [], []
+    longest = streak = reuse_streak = max_reuse = 0
+    for offset, (tick, start, end, a, b) in enumerate(simulation):
+        require(tick == (simulation[0][0] + offset) % 2**32 and start <= end <= 300000 and
+                (not offset or start >= simulation[offset - 1][2]), "Invalid server timeline")
+        state = (a, b)[slot]
+        reuse_streak = reuse_streak + 1 if state == 2 else 0
+        max_reuse = max(max_reuse, reuse_streak)
+        command = first.get(tick)
+        if state == 0:
+            require(command is not None and command[0] <= end, "Unmatched server input")
+            available.append(start - command[0])
+            streak = 0
+            continue
+        streak += 1
+        longest = max(longest, streak)
+        gap = dict(offset=offset, reused=state == 2, creation="unobserved")
+        if command is not None:
+            made, lead = command
+            gap.update(creation="before" if made < start else "after" if made > end else "overlap",
+                       marginMs=start - made, leadTicks=lead)
+        gaps.append(gap)
+    reused = sum(gap["reused"] for gap in gaps)
+    require(len(gaps) == expected_gaps and max_reuse <= inputs["longestReuse"] and reused <= inputs["reused"] and
+            len(gaps) - reused <= inputs["gaps"] - inputs["reused"], "Inconsistent input timeline")
+    return dict(longestGap=longest, availableMedianMs=median(available) if available else None,
+                gaps=gaps)
+
+
 def verify(server, clients, profile):
-    require(len(server) == 10 and server[:3] == [ready("Server", profile)] + ["admission=accepted"] * 2
+    require(len(server) > 10 and server[:3] == [ready("Server", profile)] + ["admission=accepted"] * 2
             and server[-1] == "passed=Server", "Incomplete server session")
     timing = parse(server[3], "ticks")
     traffic = parse(server[4], "bytesIn")
+    simulation = timeline(server[9:-1], "simulated", window)
     distribution(timing)
     require(timing["ticks"] == window and timing["elapsedUs"] > 0 and
             0 < timing["maxBatch"] <= window <= timing["maxBatch"] * timing["updates"] and
@@ -106,11 +192,13 @@ def verify(server, clients, profile):
     require(len(clients) == 2, "Expected two clients")
     slots = {}
     for lines in clients:
-        require(len(lines) == 5 and lines[0] == ready("Client", profile) and
+        require(len(lines) > 6 and lines[0] == ready("Client", profile) and
                 lines[-1] == "passed=Client", "Incomplete client session")
         pulse = parse(lines[1], "client")
         movement_stats = parse(lines[2], "commands")
         corrections = parse(lines[3], "adjusted")
+        follow_up = parse(lines[4], "lastMm")
+        commands = timeline(lines[5:-1], "created", movement_stats["commands"])
         slot = pulse["client"]
         require(slot in (0, 1) and slot not in slots, "Unexpected input authority")
         rtt = parse(server[5 + slot], "rtt")
@@ -134,7 +222,9 @@ def verify(server, clients, profile):
             movement_stats["maxMm"] > 1)
         # Both avatars start counting on assignment. This includes warm-up and drain.
         ticks = inputs["accepted"] + inputs["missing"] + inputs["invalid"]
-        slots[slot] = dict(rtt=rtt, pulses=pulse, session=dict(
+        check_follow_up(follow_up, movement_stats, ticks)
+        evidence = input_evidence(simulation, commands, slot, inputs, rtt["windowGaps"])
+        slots[slot] = dict(rtt=rtt, pulses=pulse, followUp=follow_up, inputWindow=evidence, session=dict(
             serverTicks=ticks, inputs=inputs, movement=movement_stats, trace=corrections,
             serverPassed=server_ok, clientPassed=client_ok))
     require(slots[0]["session"]["serverTicks"] == slots[1]["session"]["serverTicks"],
@@ -162,6 +252,7 @@ def run(app, profile):
     a, b, room = (str(uuid.uuid4()) for _ in range(3))
     delay, jitter, loss = map(str, profile)
     common = dict(PHOTON_FUSION_APP_ID=app, NET001_ROOM=room, NET007_DELAY=delay,
+                  NET007_ORIGIN_MS=str(time.time_ns() // 1000000),
                   NET007_JITTER=jitter, NET007_LOSS=loss)
     server = Player("server", common, False, NET001_TICKET_A=a, NET001_TICKET_B=b)
     server.wait_for(ready("Server", profile))
@@ -180,11 +271,14 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--profile", nargs=3, type=int, metavar=("DELAY_MS", "JITTER_MS", "LOSS_PERCENT"))
     group.add_argument("--matrix", action="store_true", help="Run all 60 symmetric profiles")
+    parser.add_argument("--repeat", type=int, default=1, help="Repeat one profile in independent sessions (1–10)")
     args = parser.parse_args()
+    require(1 <= args.repeat <= 10 and (args.profile or args.repeat == 1),
+            "Use --repeat 1..10 with --profile")
     profiles = matrix if args.matrix else baseline
     if args.profile:
         require(tuple(args.profile) in matrix, "Unknown profile")
-        profiles = [tuple(args.profile)]
+        profiles = [tuple(args.profile)] * args.repeat
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     app = movement.prompt(task="NET-007")
@@ -195,6 +289,8 @@ def main():
     for i, profile in enumerate(profiles, 1):
         print(f"NET007 {i}/{len(profiles)}", *profile, flush=True)
         name = "%03d-%02d-%d" % profile
+        if args.repeat > 1:
+            name = f"{i:02d}-" + name
         try:
             result = run(app, profile)
         except MovementRegression as failure:
@@ -207,10 +303,11 @@ def main():
             movement.stop_players()
             movement.processes.clear()
         (folder / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n")
-        results[profile] = result
+        if not args.profile:
+            results[profile] = result
     comparison = delay_comparison(results)
     if comparison is None:
-        print("NET007 single profile recorded, delay effect unverified")
+        print(f"NET007 recorded {len(profiles)} sessions, delay effect unverified")
     else:
         (folder / "delay.json").write_text(json.dumps(comparison, indent=2) + "\n")
         require(all(row["separated"] for row in comparison), "NET007 delay effect unconfirmed")

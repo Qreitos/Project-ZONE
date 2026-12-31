@@ -1,12 +1,98 @@
 #if UNITY_EDITOR
 using System;
 using System.Linq;
+using Net003;
 using NUnit.Framework;
 
 namespace Net007.Tests
 {
     public sealed class ProfileTests
     {
+        [Test]
+        public void InputTimelineKeepsTickOrderAndSplitsLongRunsWithoutTruncation()
+        {
+            var source = new InputTimeline();
+            for (int i = 0; i < 513; i++) source.Created(i - 1, 1000 + i, 3 - i);
+            var lines = source.Lines(0).ToArray();
+            Assert.AreEqual(33, lines.Length);
+            Assert.AreEqual(513, lines.Sum(line => line.Split(';').Length));
+            StringAssert.StartsWith("created=4294967295,1000,3;0,1001,2;", lines[0]);
+            Assert.AreEqual("created=511,1512,-509", lines[32]);
+        }
+
+        [Test]
+        public void ServerTimelineSeparatesNeutralAndRepeatedInputForEachSlot()
+        {
+            var server = new InputTimeline();
+            server.Simulated(int.MaxValue, 123, 123, 1, 2);
+            server.Simulated(int.MinValue, 155, 156, 0, 1);
+            Assert.AreEqual("simulated=2147483647,123,123,1,2;2147483648,155,156,0,1",
+                server.Lines(0).Single());
+        }
+
+        [Test]
+        public void InputLogsUseSharedOffsetsAndRejectInvalidEpochs()
+        {
+            const long epoch = 1700000000000;
+            var client = new InputTimeline();
+            var server = new InputTimeline();
+            client.Created(12, epoch + 10, 4);
+            server.Simulated(12, epoch + 80, epoch + 81, 2, 0);
+            Assert.AreEqual("created=12,10,4", client.Lines(epoch).Single());
+            Assert.AreEqual("simulated=12,80,81,2,0", server.Lines(epoch).Single());
+            Assert.Throws<InvalidOperationException>(() => client.Lines(0).ToArray());
+            Assert.Throws<InvalidOperationException>(() => server.Lines(epoch + 100).ToArray());
+        }
+
+        [Test]
+        public void LateCorrectionHasNoMatchAtCutoffEvenIfNextTickMatches()
+        {
+            var d = new MotionDiagnostics();
+            d.Observe(40, 35, 0, false);
+            d.Observe(42, 35, 47, false);
+            using var window = new ConvergenceWindow(d);
+            d.Observe(43, 36, 1, false);
+            d.Observe(43, 36, 1, false);
+            d.Observe(44, 37, 5, false);
+            d.Observe(71, 64, 0, false);
+            Assert.IsFalse(window.Complete);
+            d.Observe(72, 65, 0, false);
+            Assert.IsTrue(window.Complete);
+            d.Observe(73, 66, 104, false);
+            Assert.AreEqual("lastMm=47 ageTicks=0 acrossGap=1 historyMisses=0 lastOffset=30 " +
+                "matches=3 furtherCorrections=1 misses=0 firstMatch=1 trailingMatches=2", window.Report);
+        }
+
+        [Test]
+        public void MissingHistoryIsNotEvidenceOfConvergence()
+        {
+            var d = new MotionDiagnostics();
+            d.Observe(40, 35, 8, false);
+            d.Observe(41, 36, 0, false, hasHistory: false);
+            using var window = new ConvergenceWindow(d);
+            d.Observe(42, 37, 0, false, hasHistory: false);
+            d.Observe(43, 38, 4, false);
+            d.Observe(72, 67, 0, false);
+            Assert.IsTrue(window.Complete);
+            Assert.AreEqual("lastMm=8 ageTicks=1 acrossGap=0 historyMisses=1 lastOffset=2 " +
+                "matches=0 furtherCorrections=1 misses=1 firstMatch=0 trailingMatches=0", window.Report);
+        }
+
+        [Test]
+        public void FollowUpCountsOnlyFreshSnapshotsAcrossTickRollover()
+        {
+            var d = new MotionDiagnostics();
+            d.Observe(int.MaxValue - 1, 150, 6, false);
+            d.Observe(int.MaxValue, 151, 0, false);
+            using var window = new ConvergenceWindow(d);
+            d.Observe(int.MaxValue - 1, 150, 0, false);
+            d.Observe(int.MinValue, 152, 0, false);
+            d.Observe(int.MinValue + 29, 181, 9, false);
+            Assert.IsTrue(window.Complete);
+            Assert.AreEqual("lastMm=6 ageTicks=1 acrossGap=0 historyMisses=0 lastOffset=30 " +
+                "matches=1 furtherCorrections=1 misses=0 firstMatch=1 trailingMatches=0", window.Report);
+        }
+
         [Test]
         public void BaselineDisablesSimulationAndClearsDefaults()
         {

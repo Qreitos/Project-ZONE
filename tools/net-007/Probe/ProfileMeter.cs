@@ -40,6 +40,7 @@ namespace Net007
         public const int Window = 240;
         public MotorAvatar[] Players;
         public readonly Arrivals Pulses = new Arrivals();
+        public readonly InputTimeline Inputs = new InputTimeline();
         [Networked] public NetworkBool Finished { get; private set; }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.Proxies, Channel = RpcChannel.Unreliable, TickAligned = false)]
@@ -60,8 +61,10 @@ namespace Net007
             if (profile == null)
             {
                 if (Players[0].Accepted < 30 || Players[1].Accepted < 30) return;
-                profile = new ServerProfile(Players);
+                profile = new ServerProfile(Players, Inputs);
             }
+            if (profile.Count == Window) return;
+            profile.BeginTick();
             started = Stopwatch.GetTimestamp();
         }
 

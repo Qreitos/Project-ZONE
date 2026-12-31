@@ -51,6 +51,12 @@ namespace Net003
         private int previousTick, previousAccepted, peakMm, peakTick;
         private bool observed;
         public int Startup, Gap, Stop, Mixed, Clean, Unknown;
+        public int LatestTick => previousTick;
+        public int LastCorrectionTick { get; private set; }
+        public int LastCorrectionMm { get; private set; }
+        public bool LastCorrectionAcrossGap { get; private set; }
+        public int HistoryMissesSinceCorrection { get; private set; }
+        public event System.Action<int, int?> FreshSnapshot;
 
         public void Missing(int tick, int accepted)
         {
@@ -63,15 +69,20 @@ namespace Net003
 
         // Compare successive authoritative snapshots, including skipped ticks.
         // In a passing run Invalid == 0, so unaccepted ticks had no input.
-        public void Observe(int tick, int accepted, int mm, bool manual)
+        public void Observe(int tick, int accepted, int mm, bool manual, bool hasHistory = true)
         {
             int span = unchecked(tick - previousTick);
             int inputs = accepted - previousAccepted;
+            if (!hasHistory && Adjustments.Count > 0) HistoryMissesSinceCorrection++;
             if (mm > 1)
             {
                 Adjustments.Add(tick);
                 if (mm > peakMm) { peakMm = mm; peakTick = tick; }
                 bool gap = inputs < span;
+                LastCorrectionTick = tick;
+                LastCorrectionMm = mm;
+                LastCorrectionAcrossGap = observed && span > 0 && inputs >= 0 && gap;
+                HistoryMissesSinceCorrection = 0;
                 bool stop = !manual && inputs > 0 && previousAccepted < LastStop && accepted >= FirstStop;
                 if (!observed || span <= 0 || inputs < 0 || inputs > span) Unknown++;
                 else if (accepted == 0) Startup++;
@@ -83,6 +94,7 @@ namespace Net003
             if (observed && span <= 0) return;
             previousTick = tick;
             previousAccepted = accepted;
+            FreshSnapshot?.Invoke(tick, hasHistory ? mm : (int?)null);
             observed = true;
         }
 

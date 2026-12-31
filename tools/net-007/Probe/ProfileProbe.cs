@@ -22,6 +22,7 @@ namespace Net007
 #endif
         private double deadline;
         private MotorAvatar owner;
+        private InputTimeline inputs;
 
 #if !UNITY_EDITOR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -59,6 +60,7 @@ namespace Net007
             if (!owner) return;
             int tick = runner.InputTick.Raw;
             destination.Set(Intent.Scripted(tick, owner.Slot));
+            inputs?.Created(tick, InputTimeline.NowMs, unchecked(tick - runner.LatestServerTick.Raw));
             owner.Diagnostics.Created.Add(tick);
         }
 
@@ -82,6 +84,7 @@ namespace Net007
                 args.CustomPhotonAppSettings.AppVersion = "zone-net007";
                 int Read(string key) => int.Parse(Environment.GetEnvironmentVariable("NET007_" + key));
                 int delay = Read("DELAY"), jitter = Read("JITTER"), loss = Read("LOSS");
+                long origin = long.Parse(Environment.GetEnvironmentVariable("NET007_ORIGIN_MS"));
                 args.Config.NetworkConditions = Conditions(delay, jitter, loss);
                 if (args.GameMode == GameMode.Client)
                 {
@@ -108,6 +111,7 @@ namespace Net007
                 await WaitFor(() => players.All(p => p.Assigned));
                 if (runner.IsClient)
                 {
+                    inputs = meter.Inputs;
                     owner = players.Single(p => p.HasInputAuthority);
                     owner.BindOpponent(players.Single(p => p != owner));
                 }
@@ -127,13 +131,19 @@ namespace Net007
                 }
                 else
                 {
+                    inputs = null;
                     var remote = players.Single(p => p != owner);
                     var d = owner.Diagnostics;
                     var a = meter.Pulses;
                     Debug.Log($"ZONE NET007 client={owner.Slot} received={a.Received} duplicates={a.Duplicates} reordered={a.Reordered} pairs={a.Pairs} jitterUs={a.JitterUs}");
                     Debug.Log($"ZONE NET007 commands={d.Created.Count} predicted={owner.Predicted} presented={owner.Presented} replayed={owner.Replayed} corrections={owner.Corrections} maxMm={owner.MaxErrorMm} converged={owner.Converged} smooth={owner.Smoothed} delayErrors={remote.DelayErrors} blended={remote.Blended}");
                     Debug.Log($"ZONE NET007 adjusted={d.Adjustments.Count} startup={d.Startup} gap={d.Gap} stop={d.Stop} mixed={d.Mixed} clean={d.Clean} unknown={d.Unknown}");
+                    using var followUp = new ConvergenceWindow(d);
+                    await WaitFor(() => !runner.IsRunning || followUp.Complete);
+                    if (!runner.IsRunning) throw new InvalidOperationException();
+                    Debug.Log($"ZONE NET007 {followUp.Report}");
                 }
+                foreach (string line in meter.Inputs.Lines(origin)) Debug.Log("ZONE NET007 " + line);
                 await runner.Shutdown(destroyGameObject: false);
                 Debug.Log($"ZONE NET007 passed={Role}");
                 Application.Quit(0);

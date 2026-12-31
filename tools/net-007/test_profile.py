@@ -10,6 +10,10 @@ trial = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(trial)
 
 
+def chunks(name, samples):
+    return [name + "=" + ";".join(samples[i:i + 16]) for i in range(0, len(samples), 16)]
+
+
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.profile = (100, 10, 0)
@@ -22,6 +26,8 @@ class EvidenceTests(unittest.TestCase):
             *[f"rtt={i} windowGaps=2 p50Us=120000 p95Us=121000 p99Us=130000 maxUs=134000" for i in range(2)],
             *[f"slot={i} accepted=311 blocked=5 invalid=0 missing=12 beforeFirst=8 gaps=4 reused=3 longestReuse=2"
               for i in range(2)],
+            *chunks("simulated", [f"{i},{i*33+1000},{i*33+1001}," + ("2,2" if i in (38, 39) else "0,0")
+                                  for i in range(240)]),
             "passed=Server"]
         self.clients = [[
             "ready=Client rate=30 delay=100 jitter=10 loss=0",
@@ -29,6 +35,9 @@ class EvidenceTests(unittest.TestCase):
             "commands=330 predicted=306 presented=405 replayed=562 corrections=6 maxMm=55 "
             "converged=53 smooth=234 delayErrors=0 blended=405",
             "adjusted=6 startup=0 gap=1 stop=5 mixed=0 clean=0 unknown=0",
+            "lastMm=42 ageTicks=55 acrossGap=0 historyMisses=0 lastOffset=30 matches=30 "
+            "furtherCorrections=0 misses=0 firstMatch=1 trailingMatches=30",
+            *chunks("created", [f"{tick},{tick*33+930},5" for tick in range(330)]),
             "passed=Client"] for i in (1, 0)]
 
     def verify(self):
@@ -46,8 +55,57 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(323, result["players"][1]["session"]["serverTicks"])
         self.assertEqual(1, result["players"][0]["pulses"]["undelivered"])
         self.assertEqual(2, result["players"][1]["rtt"]["windowGaps"])
+        self.assertEqual(30, result["players"][1]["followUp"]["matches"])
+        evidence = result["players"][1]["inputWindow"]
+        self.assertEqual(70, evidence["availableMedianMs"])
+        self.assertEqual(2, evidence["longestGap"])
+        self.assertEqual([38, 39], [gap["offset"] for gap in evidence["gaps"]])
+        self.assertNotIn("1000,1001", json.dumps(result))
         self.clients.reverse()
         self.assertEqual(result, self.verify())
+
+    def test_timing_separates_late_missing_and_early_commands_across_rollover(self):
+        simulation = [((i - 1) % 2**32, 100 + i * 33, 101 + i * 33, state, 0)
+                      for i, state in enumerate([2, 1, 1, 0, 1])]
+        commands = [(2**32 - 1, 80, 3), (2**32 - 1, 115, 2), (0, 133, 2),
+                    (1, 168, 1), (2, 170, 3)]
+        evidence = trial.input_evidence(simulation, commands, 0, dict(gaps=4, reused=1, longestReuse=1), 4)
+        self.assertEqual(3, evidence["longestGap"])
+        self.assertEqual(29, evidence["availableMedianMs"])
+        self.assertEqual(["before", "overlap", "after", "unobserved"],
+                         [gap["creation"] for gap in evidence["gaps"]])
+        self.assertEqual([20, 0, -2, None], [gap.get("marginMs") for gap in evidence["gaps"]])
+        self.assertTrue(evidence["gaps"][0]["reused"])
+
+    def test_rejects_truncated_or_inconsistent_timing(self):
+        for original, replacement in (("0,1000,1001", "1,1000,1001"), ("0,1000,1001", "0,1002,1001"),
+                                      ("0,930,5", "1,930,5"), ("0,930,5", "0,1002,5"),
+                                      ("38,2254,2255,2,2", "38,2254,2255,0,2"),
+                                      ("0,930,5", "4294967296,930,5"), ("0,930,5;", "")):
+            with self.subTest(replacement=replacement):
+                server = [line.replace(original, replacement) for line in self.server]
+                clients = [[line.replace(original, replacement) for line in lines] for lines in self.clients]
+                with self.assertRaises(SystemExit) as failure:
+                    trial.verify(server, clients, self.profile)
+                self.assertNotIsInstance(failure.exception, trial.MovementRegression)
+
+    def test_timing_markers_are_consumed_without_echoing_timestamps(self):
+        player = trial.Player.__new__(trial.Player)
+        player.lines, player.error = [], False
+        self.assertFalse(player.accept_marker("ZONE NET007 created=1,12345,3"))
+        self.assertEqual(["created=1,12345,3"], player.lines)
+        self.assertFalse(player.error)
+        self.assertFalse(player.accept_marker("ZONE NET007 created=1,1234567890123,3"))
+        self.assertTrue(player.error)
+
+    def test_long_reuse_must_agree_with_session_and_still_fails_movement(self):
+        self.server = [line.replace("windowGaps=2", "windowGaps=3")
+                       .replace("40,2320,2321,0,0", "40,2320,2321,2,2") for line in self.server]
+        with self.assertRaisesRegex(SystemExit, "Inconsistent input timeline"):
+            self.verify()
+        self.server = [line.replace("longestReuse=2", "longestReuse=3") for line in self.server]
+        with self.assertRaises(trial.MovementRegression):
+            self.verify()
 
     def test_requires_observed_delay_separation_for_both_players(self):
         def select(profile):
@@ -105,6 +163,69 @@ class EvidenceTests(unittest.TestCase):
                      "ZONE NET007 failed=Exception with details", "ZONE NET007 " + self.server[3] + " detail"):
             self.assertFalse(player.accept_marker(line))
         self.assertTrue(player.error)
+
+    def test_follow_up_must_be_consistent_and_cannot_rescue_failed_cutoff(self):
+        lines = self.clients[0]
+        original = lines[4]
+        for field, value in (("lastMm=42", "lastMm=56"), ("ageTicks=55", "ageTicks=500"),
+                             ("acrossGap=0", "acrossGap=2"), ("lastOffset=30", "lastOffset=31"),
+                             ("matches=30", "matches=29"), ("misses=0", "misses=1"),
+                             ("firstMatch=1", "firstMatch=2"), ("trailingMatches=30", "trailingMatches=1")):
+            with self.subTest(field=field):
+                lines[4] = original.replace(field, value)
+                with self.assertRaises(SystemExit) as failure:
+                    self.verify()
+                self.assertNotIsInstance(failure.exception, trial.MovementRegression)
+        lines[2] = lines[2].replace("converged=53", "converged=0")
+        lines[4] = original.replace("ageTicks=55", "ageTicks=0")
+        with self.assertRaises(trial.MovementRegression) as failure:
+            self.verify()
+        player = failure.exception.result["players"][1]
+        self.assertEqual(30, player["followUp"]["matches"])
+        self.assertFalse(player["session"]["clientPassed"])
+
+    def test_repeat_preserves_failed_attempt_and_does_not_overwrite_results(self):
+        good = self.verify()
+        self.clients[0][2] = self.clients[0][2].replace("converged=53", "converged=0")
+        with self.assertRaises(trial.MovementRegression) as failure:
+            self.verify()
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(trial, "output", Path(directory)),
+              patch.object(trial, "run", side_effect=[good, failure.exception, good]),
+              patch.object(trial.movement, "prompt", return_value="synthetic-input") as prompt,
+              patch.object(trial.movement, "stop_players") as stop,
+              patch.object(trial.os, "umask"), patch.object(trial.resource, "setrlimit"),
+              patch("sys.argv", ["run-live.py", "--profile", "100", "10", "0", "--repeat", "3"]),
+              patch("builtins.print")):
+            with self.assertRaisesRegex(SystemExit, "failed profiles 02-100-10-0"):
+                trial.main()
+            prompt.assert_called_once()
+            self.assertEqual(3, stop.call_count)
+            self.assertEqual(["01-100-10-0.json", "02-100-10-0.failed.json", "03-100-10-0.json"],
+                             sorted(path.name for path in Path(directory).glob("run.*/*.json")))
+
+    def test_follow_up_must_leave_room_for_observations_before_and_after_first_match(self):
+        for first, last, trailing, valid in (
+                (2, 2, 0, False), (2, 2, 1, True), (1, 2, 1, False),
+                (1, 2, 0, True), (2, 4, 1, False), (2, 4, 0, True)):
+            with self.subTest(first=first, last=last, trailing=trailing):
+                self.clients[0][4] = (
+                    f"lastMm=42 ageTicks=55 acrossGap=0 historyMisses=0 lastOffset={last} matches=1 "
+                    f"furtherCorrections=1 misses=0 firstMatch={first} trailingMatches={trailing}")
+                if valid:
+                    self.verify()
+                else:
+                    with self.assertRaisesRegex(SystemExit, "Inconsistent follow-up"):
+                        self.verify()
+
+    def test_repeat_rejects_unbounded_or_ambiguous_runs_before_prompt(self):
+        for args in (["--repeat", "3"], ["--matrix", "--repeat", "2"],
+                     ["--profile", "100", "0", "0", "--repeat", "0"],
+                     ["--profile", "100", "0", "0", "--repeat", "11"]):
+            with patch("sys.argv", ["run-live.py", *args]), patch.object(trial.movement, "prompt") as prompt:
+                with self.assertRaises(SystemExit):
+                    trial.main()
+                prompt.assert_not_called()
 
     def test_inconsistent_metrics_cannot_be_saved_as_failed_movement(self):
         for field, replacement in (("accepted=311", "accepted=239"), ("maxMm=55", "maxMm=1")):

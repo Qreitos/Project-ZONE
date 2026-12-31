@@ -16,6 +16,9 @@ namespace Net007
         private readonly MotorAvatar[] players;
         private readonly int[] initialGaps = new int[2];
         private readonly int[] gaps = new int[2];
+        private readonly int[] previousReuses = new int[2];
+        private readonly InputTimeline timeline;
+        private long tickStartMs;
         private readonly Process process = Process.GetCurrentProcess();
         private readonly TimeSpan cpu;
         private readonly int collections;
@@ -25,17 +28,32 @@ namespace Net007
         public int Count { get; private set; }
         public bool Reported { get; private set; }
 
-        public ServerProfile(MotorAvatar[] players)
+        public ServerProfile(MotorAvatar[] players, InputTimeline timeline)
         {
             this.players = players;
+            this.timeline = timeline;
             for (int i = 0; i < 2; i++) initialGaps[i] = players[i].Diagnostics.Gaps.Count;
             cpu = process.TotalProcessorTime;
             collections = GC.CollectionCount(0);
             start = Stopwatch.GetTimestamp();
         }
 
+        public void BeginTick()
+        {
+            for (int i = 0; i < 2; i++) previousReuses[i] = players[i].Diagnostics.Repeated.Count;
+            tickStartMs = InputTimeline.NowMs;
+        }
+
+        private int InputState(int slot)
+        {
+            var d = players[slot].Diagnostics;
+            if (d.Gaps.Count == initialGaps[slot] + gaps[slot]) return 0;
+            return d.Repeated.Count == previousReuses[slot] ? 1 : 2;
+        }
+
         public void Tick(long duration, NetworkRunner runner)
         {
+            timeline.Simulated(runner.Tick.Raw, tickStartMs, InputTimeline.NowMs, InputState(0), InputState(1));
             work[Count] = checked((int)Math.Round(duration * (1000000d / Stopwatch.Frequency)));
             for (int i = 0; i < 2; i++)
             {
