@@ -56,6 +56,26 @@ namespace Net007
             };
         }
 
+        public static void ConfigureBuffer(TimeSyncConfiguration sync, int ticks)
+        {
+            if (ticks == 0) return;
+            if (ticks != 1) throw new ArgumentOutOfRangeException(nameof(ticks));
+            sync.InputReceiveBufferSettings = TimeSyncConfiguration.Selection.Custom;
+            sync.InputReceiveBufferDelayAddedUnit = TimeSyncConfiguration.Unit.Ticks;
+            sync.InputReceiveBufferDelayAdded = ticks;
+        }
+
+        public static int ObservedBuffer(TimeSyncConfiguration sync)
+        {
+            int ticks = sync.InputReceiveBufferDelayAdded;
+            var expected = new NetworkProjectConfig().TimeSync;
+            ConfigureBuffer(expected, ticks);
+            foreach (var field in typeof(TimeSyncConfiguration).GetFields())
+                if (!Equals(field.GetValue(expected), field.GetValue(sync)))
+                    throw new InvalidOperationException();
+            return ticks;
+        }
+
         private void Collect(NetworkRunner runner, NetworkInput destination)
         {
             if (!owner) return;
@@ -91,6 +111,8 @@ namespace Net007
                 int delay = Read("DELAY"), jitter = Read("JITTER"), loss = Read("LOSS");
                 long origin = long.Parse(Environment.GetEnvironmentVariable("NET007_ORIGIN_MS"));
                 args.Config.NetworkConditions = Conditions(delay, jitter, loss);
+                int buffer = Read("BUFFER");
+                ConfigureBuffer(args.Config.TimeSync, buffer);
                 if (args.GameMode == GameMode.Client)
                 {
                     var callbacks = gameObject.AddComponent<NetworkEvents>();
@@ -123,7 +145,9 @@ namespace Net007
                 }
                 serverEvents.OnInputMissing.AddListener(Missing);
 #endif
-                Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss}");
+                int observed = ObservedBuffer(runner.Config.TimeSync);
+                if (observed != buffer) throw new InvalidOperationException();
+                Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={observed}");
                 await WaitFor(() => players.All(p => p.Assigned));
                 if (runner.IsClient)
                 {

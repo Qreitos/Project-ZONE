@@ -8,6 +8,54 @@ namespace Net007.Tests
 {
     public sealed class ProfileTests
     {
+        [TestCase(0)]
+        [TestCase(1)]
+        public void BufferExperimentPreservesOtherTimeSyncSettings(int ticks)
+        {
+            var defaults = new Fusion.NetworkProjectConfig().TimeSync;
+            var sync = new Fusion.NetworkProjectConfig().TimeSync;
+            ProfileProbe.ConfigureBuffer(sync, ticks);
+            sync.SanityCheck();
+            Assert.AreEqual(ticks, ProfileProbe.ObservedBuffer(sync));
+            if (ticks == 1)
+            {
+                Assert.AreEqual(Fusion.TimeSyncConfiguration.Selection.Custom, sync.InputReceiveBufferSettings);
+                Assert.AreEqual(Fusion.TimeSyncConfiguration.Unit.Ticks, sync.InputReceiveBufferDelayAddedUnit);
+            }
+            foreach (var field in typeof(Fusion.TimeSyncConfiguration).GetFields())
+            {
+                if (ticks == 1 && (field.Name == nameof(sync.InputReceiveBufferSettings) ||
+                    field.Name == nameof(sync.InputReceiveBufferDelayAddedUnit) ||
+                    field.Name == nameof(sync.InputReceiveBufferDelayAdded))) continue;
+                Assert.AreEqual(field.GetValue(defaults), field.GetValue(sync), field.Name);
+            }
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void BufferExperimentRejectsAdditionalInputDelayAfterConfiguration(int ticks)
+        {
+            var sync = new Fusion.NetworkProjectConfig().TimeSync;
+            ProfileProbe.ConfigureBuffer(sync, ticks);
+            sync.InputDelaySettings = Fusion.TimeSyncConfiguration.Selection.Custom;
+            sync.MinimumInputDelay = 1;
+            Assert.Throws<InvalidOperationException>(() => ProfileProbe.ObservedBuffer(sync));
+        }
+
+        [Test]
+        public void BufferExperimentRejectsOtherUnitsAmountsAndRedundancy()
+        {
+            var sync = new Fusion.NetworkProjectConfig().TimeSync;
+            Assert.Throws<ArgumentOutOfRangeException>(() => ProfileProbe.ConfigureBuffer(sync, -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ProfileProbe.ConfigureBuffer(sync, 2));
+            ProfileProbe.ConfigureBuffer(sync, 1);
+            sync.InputReceiveBufferDelayAddedUnit = Fusion.TimeSyncConfiguration.Unit.Milliseconds;
+            Assert.Throws<InvalidOperationException>(() => ProfileProbe.ObservedBuffer(sync));
+            ProfileProbe.ConfigureBuffer(sync, 1);
+            sync.RedundantInputs++;
+            Assert.Throws<InvalidOperationException>(() => ProfileProbe.ObservedBuffer(sync));
+        }
+
         [Test]
         public void FusionNotificationsMatchPlayerAndTickAcrossRollover()
         {

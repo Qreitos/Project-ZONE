@@ -18,7 +18,7 @@ class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.profile = (100, 10, 0)
         self.server = [
-            "ready=Server rate=30 delay=100 jitter=10 loss=0",
+            "ready=Server rate=30 delay=100 jitter=10 loss=0 buffer=0",
             "admission=accepted", "admission=accepted",
             "ticks=240 elapsedUs=8000000 updates=500 maxBatch=2 cpuMs=124 allocated=12345678 gc=0 "
             "p50Us=24 p95Us=30 p99Us=50 maxUs=123",
@@ -32,7 +32,7 @@ class EvidenceTests(unittest.TestCase):
                                   for i in range(240)]),
             "passed=Server"]
         self.clients = [[
-            "ready=Client rate=30 delay=100 jitter=10 loss=0",
+            "ready=Client rate=30 delay=100 jitter=10 loss=0 buffer=0",
             f"client={i} received=239 duplicates=0 reordered=1 pairs=236 jitterUs=3600",
             "commands=330 readbackFailures=0 predicted=306 presented=405 replayed=562 corrections=6 maxMm=55 "
             "converged=53 smooth=234 delayErrors=0 blended=405",
@@ -44,6 +44,67 @@ class EvidenceTests(unittest.TestCase):
 
     def verify(self):
         return trial.verify(self.server, self.clients, self.profile)
+
+    def test_requires_matching_buffer_on_every_process(self):
+        for lines in (self.server, *self.clients):
+            original = lines[0]
+            for suffix in ("", " buffer=1", " buffer=2"):
+                lines[0] = original.removesuffix(" buffer=0") + suffix
+                with self.assertRaisesRegex(SystemExit, "Incomplete"):
+                    self.verify()
+            lines[0] = original
+
+    def test_buffer_summary_handles_missing_medians_and_disagreements(self):
+        result = self.verify()
+        a, b = [p["inputWindow"] for p in result["players"]]
+        a["availableMedianMs"] = None
+        b["gaps"][0]["missingCallback"] = False
+        b["gaps"][1].update(reused=False, runnerInput="valid")
+        summary = trial.buffer_summary([result])
+        self.assertEqual((1, 70), (summary["availableMedians"], summary["medianOfAvailableMediansMs"]))
+        self.assertEqual((4, 3, 1, 2), tuple(summary[k] for k in ("gaps", "reused", "neutral", "corroborated")))
+        b["availableMedianMs"] = None
+        self.assertIsNone(trial.buffer_summary([result])["medianOfAvailableMediansMs"])
+
+    def test_buffer_pairs_separate_runs_and_keep_regressions(self):
+        def replay(app, profile, buffer):
+            self.assertEqual((100, 0, 3), profile)
+            self.server[0] = trial.ready("Server", profile, buffer)
+            clients = [lines.copy() for lines in self.clients]
+            for lines in clients:
+                lines[0] = trial.ready("Client", profile, buffer)
+                if buffer:
+                    lines[2] = lines[2].replace("replayed=562", "replayed=777")
+            if regression and run.call_count == 2:
+                clients[0][2] = clients[0][2].replace("converged=53", "converged=0")
+            return trial.verify(self.server, clients, profile, buffer)
+
+        for regression in (False, True):
+            with (tempfile.TemporaryDirectory() as directory,
+                  patch.object(trial, "output", Path(directory)),
+                  patch.object(trial, "run", side_effect=replay) as run,
+                  patch.object(trial.movement, "prompt", return_value="synthetic-input") as prompt,
+                  patch.object(trial.movement, "stop_players") as stop,
+                  patch.object(trial.os, "umask"), patch.object(trial.resource, "setrlimit"),
+                  patch("sys.argv", ["run-live.py", "--compare-buffer"]), patch("builtins.print")):
+                if regression:
+                    with self.assertRaisesRegex(SystemExit, "failed profiles 02-buffer1-100-00-3"):
+                        trial.main()
+                else:
+                    trial.main()
+                prompt.assert_called_once()
+                self.assertEqual(6, stop.call_count)
+                folder, = Path(directory).glob("run.*")
+                runs = sorted(folder.glob("*-buffer*.json"))
+                self.assertEqual([0, 1, 1, 0, 0, 1], [json.loads(p.read_text())["bufferTicks"] for p in runs])
+                summary = json.loads((folder / "buffer.json").read_text())
+                self.assertEqual(1440, summary["default"]["playerTicks"])
+                self.assertEqual(12, summary["extraTick"]["gaps"])
+                self.assertEqual(1980, summary["extraTick"]["sessionCommands"])
+                self.assertEqual(562 * 6, summary["default"]["sessionReplayed"])
+                self.assertEqual(777 * 6, summary["extraTick"]["sessionReplayed"])
+                self.assertEqual(["02-buffer1-100-00-3"] if regression else [], summary["failedProfiles"])
+                self.assertEqual(regression, runs[1].name.endswith(".failed.json"))
 
     def test_verifies_both_orders_and_separates_delivery_from_gaps(self):
         for line in self.server + self.clients[0]:
@@ -252,7 +313,7 @@ class EvidenceTests(unittest.TestCase):
                         self.verify()
 
     def test_repeat_rejects_unbounded_or_ambiguous_runs_before_prompt(self):
-        for args in (["--repeat", "3"], ["--matrix", "--repeat", "2"],
+        for args in (["--repeat", "3"], ["--matrix", "--repeat", "2"], ["--compare-buffer", "--repeat", "2"],
                      ["--profile", "100", "0", "0", "--repeat", "0"],
                      ["--profile", "100", "0", "0", "--repeat", "11"]):
             with patch("sys.argv", ["run-live.py", *args]), patch.object(trial.movement, "prompt") as prompt:
@@ -282,7 +343,8 @@ class EvidenceTests(unittest.TestCase):
         self.run_suite(True)
 
     def run_suite(self, regression):
-        def replay(app, profile):
+        def replay(app, profile, buffer):
+            self.assertEqual(0, buffer)
             server = self.server.copy()
             clients = [lines.copy() for lines in self.clients]
             server[0] = trial.ready("Server", profile)

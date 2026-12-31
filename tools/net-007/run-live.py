@@ -45,7 +45,7 @@ chunks = {name: re.compile(rf"{name}={row}(?:;{row}){{0,15}}") for name, row in 
 fusion = re.compile(rf"fusion=([01]) first=([0-9]{{1,10}}) observed=([012]{{{window}}}) missing=([01]{{{window}}})")
 markers = re.compile(
     r"ZONE (?:NET001 admission=(?:accepted|refused)|NET007 (?:ready=(?:Server|Client) rate=30"
-    r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9]|passed=(?:Server|Client)"
+    r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9] buffer=[01]|passed=(?:Server|Client)"
     r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in (*fields.values(), *chunks.values(), fusion)) + "))")
 
 
@@ -75,9 +75,9 @@ def parse(line, name):
     return {key: int(value) for key, value in (pair.split("=") for pair in line.split())}
 
 
-def ready(role, profile):
+def ready(role, profile, buffer=0):
     delay, jitter, loss = profile
-    return f"ready={role} rate=30 delay={delay} jitter={jitter} loss={loss}"
+    return f"ready={role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={buffer}"
 
 
 def distribution(values):
@@ -189,8 +189,8 @@ def fusion_evidence(line, slot, first_tick, gaps):
                 invalidOffsets=[i for i, flag in enumerate(observed) if flag == "2"])
 
 
-def verify(server, clients, profile):
-    require(len(server) > 12 and server[:3] == [ready("Server", profile)] + ["admission=accepted"] * 2
+def verify(server, clients, profile, buffer=0):
+    require(len(server) > 12 and server[:3] == [ready("Server", profile, buffer)] + ["admission=accepted"] * 2
             and server[-1] == "passed=Server", "Incomplete server session")
     timing = parse(server[3], "ticks")
     traffic = parse(server[4], "bytesIn")
@@ -211,7 +211,7 @@ def verify(server, clients, profile):
     require(len(clients) == 2, "Expected two clients")
     slots = {}
     for lines in clients:
-        require(len(lines) > 6 and lines[0] == ready("Client", profile) and
+        require(len(lines) > 6 and lines[0] == ready("Client", profile, buffer) and
                 lines[-1] == "passed=Client", "Incomplete client session")
         pulse = parse(lines[1], "client")
         movement_stats = parse(lines[2], "commands")
@@ -251,7 +251,7 @@ def verify(server, clients, profile):
             serverPassed=server_ok, clientPassed=client_ok))
     require(slots[0]["session"]["serverTicks"] == slots[1]["session"]["serverTicks"],
             "Inconsistent session lengths")
-    result = dict(delayMs=profile[0], jitterMs=profile[1], lossPercent=profile[2],
+    result = dict(delayMs=profile[0], jitterMs=profile[1], lossPercent=profile[2], bufferTicks=buffer,
                   timing=timing, traffic=traffic, players=[slots[0], slots[1]])
     if not all(p["session"]["serverPassed"] and p["session"]["clientPassed"] for p in slots.values()):
         raise MovementRegression(result)
@@ -270,22 +270,37 @@ def delay_comparison(results):
             for a, b in zip(control["players"], delayed["players"])]
 
 
-def run(app, profile):
+def buffer_summary(results):
+    players = [player for result in results for player in result["players"]]
+    windows = [p["inputWindow"] for p in players]
+    margins = [w["availableMedianMs"] for w in windows if w["availableMedianMs"] is not None]
+    gaps = [gap for w in windows for gap in w["gaps"]]
+    reused = sum(gap["reused"] for gap in gaps)
+    moves = [p["session"]["movement"] for p in players]
+    return dict(playerTicks=window * len(players), gaps=len(gaps), reused=reused, neutral=len(gaps) - reused,
+                longestGap=max(w["longestGap"] for w in windows),
+                corroborated=sum(g["missingCallback"] and g["runnerInput"] == "unavailable" for g in gaps),
+                availableMedians=len(margins), medianOfAvailableMediansMs=median(margins) if margins else None,
+                sessionCommands=sum(m["commands"] for m in moves), sessionReplayed=sum(m["replayed"] for m in moves),
+                sessionCorrections=sum(m["corrections"] for m in moves))
+
+
+def run(app, profile, buffer):
     a, b, room = (str(uuid.uuid4()) for _ in range(3))
     delay, jitter, loss = map(str, profile)
     common = dict(PHOTON_FUSION_APP_ID=app, NET001_ROOM=room, NET007_DELAY=delay,
                   NET007_ORIGIN_MS=str(time.time_ns() // 1000000),
-                  NET007_JITTER=jitter, NET007_LOSS=loss)
+                  NET007_JITTER=jitter, NET007_LOSS=loss, NET007_BUFFER=str(buffer))
     server = Player("server", common, False, NET001_TICKET_A=a, NET001_TICKET_B=b)
-    server.wait_for(ready("Server", profile))
+    server.wait_for(ready("Server", profile, buffer))
     clients = []
     for label, ticket in (("clientA", a), ("clientB", b)):
         client = Player(label, common, False, NET001_TICKET=ticket)
         clients.append(client)
-        client.wait_for(ready("Client", profile))
+        client.wait_for(ready("Client", profile, buffer))
     for player in clients + [server]:
         require(player.finish() == 0, player.label + " incomplete")
-    return verify(server.lines, [p.lines for p in clients], profile)
+    return verify(server.lines, [p.lines for p in clients], profile, buffer)
 
 
 def main():
@@ -293,6 +308,8 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--profile", nargs=3, type=int, metavar=("DELAY_MS", "JITTER_MS", "LOSS_PERCENT"))
     group.add_argument("--matrix", action="store_true", help="Run all 60 symmetric profiles")
+    group.add_argument("--compare-buffer", action="store_true",
+                       help="Compare default and +1 input receive tick in three pairs at 100 ms / 0 ms / 3%%")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat one profile in independent sessions (1–10)")
     args = parser.parse_args()
     require(1 <= args.repeat <= 10 and (args.profile or args.repeat == 1),
@@ -301,20 +318,26 @@ def main():
     if args.profile:
         require(tuple(args.profile) in matrix, "Unknown profile")
         profiles = [tuple(args.profile)] * args.repeat
+    plan = [(profile, 0) for profile in profiles]
+    if args.compare_buffer:
+        plan = [((100, 0, 3), ticks) for ticks in (0, 1, 1, 0, 0, 1)]
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     app = movement.prompt(task="NET-007")
     folder = Path(tempfile.mkdtemp(prefix="run.", dir=output))
     print(folder)
     results = {}
+    by_buffer = {0: [], 1: []}
     failures = []
-    for i, profile in enumerate(profiles, 1):
-        print(f"NET007 {i}/{len(profiles)}", *profile, flush=True)
+    for i, (profile, buffer) in enumerate(plan, 1):
+        print(f"NET007 {i}/{len(plan)}", *profile, f"buffer={buffer}", flush=True)
         name = "%03d-%02d-%d" % profile
-        if args.repeat > 1:
+        if args.compare_buffer:
+            name = f"{i:02d}-buffer{buffer}-" + name
+        elif args.repeat > 1:
             name = f"{i:02d}-" + name
         try:
-            result = run(app, profile)
+            result = run(app, profile, buffer)
         except MovementRegression as failure:
             # Only structurally complete, isolated runs can be kept for comparison.
             result = failure.result
@@ -325,8 +348,17 @@ def main():
             movement.stop_players()
             movement.processes.clear()
         (folder / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n")
-        if not args.profile:
+        if args.compare_buffer:
+            by_buffer[buffer].append(result)
+        elif not args.profile:
             results[profile] = result
+    if args.compare_buffer:
+        summary = dict(failedProfiles=failures, default=buffer_summary(by_buffer[0]),
+                       extraTick=buffer_summary(by_buffer[1]))
+        (folder / "buffer.json").write_text(json.dumps(summary, indent=2) + "\n")
+        print("NET007 buffer", json.dumps(summary))
+        require(not failures, "NET007 failed profiles " + ", ".join(failures))
+        return
     comparison = delay_comparison(results)
     if comparison is None:
         print(f"NET007 recorded {len(profiles)} sessions, delay effect unverified")
