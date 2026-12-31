@@ -8,6 +8,28 @@ namespace Net007.Tests
 {
     public sealed class ProfileTests
     {
+        [Test]
+        public void ClientCpuUsesWindowDeltasAndAllowsMultipleCores()
+        {
+            var start = new ClientCpuSample(10, TimeSpan.FromSeconds(4), 500, 33, 75);
+            var end = new ClientCpuSample(18.125, TimeSpan.FromSeconds(17), 910, 278, 75);
+            Assert.AreEqual("cpuSlot=1 elapsedUs=8125000 cpuUs=13000000 frames=410 createdCount=245 replayCount=0",
+                end.Report(1, start));
+        }
+
+        [TestCase(17.99, 9, 910, 278, 80)]
+        [TestCase(18, 4, 910, 278, 80)]
+        [TestCase(18, 9, 500, 278, 80)]
+        [TestCase(18, 9, 910, 33, 80)]
+        [TestCase(18, 9, 910, 278, 74)]
+        public void ClientCpuRejectsIncompleteOrReversedCounters(double time, int seconds, int frames,
+            int commands, int replays)
+        {
+            var start = new ClientCpuSample(10, TimeSpan.FromSeconds(4), 500, 33, 75);
+            var end = new ClientCpuSample(time, TimeSpan.FromSeconds(seconds), frames, commands, replays);
+            Assert.Throws<InvalidOperationException>(() => end.Report(0, start));
+        }
+
         [TestCase(0)]
         [TestCase(1)]
         public void BufferExperimentPreservesOtherTimeSyncSettings(int ticks)

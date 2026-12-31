@@ -28,6 +28,7 @@ schemas = {
     "rtt": "rtt windowGaps " + ranks,
     "slot": "slot accepted blocked invalid missing beforeFirst gaps reused longestReuse",
     "client": "client received duplicates reordered pairs jitterUs",
+    "cpuSlot": "cpuSlot elapsedUs cpuUs frames createdCount replayCount",
     "commands": ("commands readbackFailures predicted presented replayed corrections maxMm "
                  "converged smooth delayErrors blended"),
     "adjusted": "adjusted startup gap stop mixed clean unknown",
@@ -189,6 +190,17 @@ def fusion_evidence(line, slot, first_tick, gaps):
                 invalidOffsets=[i for i, flag in enumerate(observed) if flag == "2"])
 
 
+def client_rates(samples):
+    elapsed, cpu, frames, created, replayed = (
+        sum(row[key] for row in samples)
+        for key in ("elapsedUs", "cpuUs", "frames", "createdCount", "replayCount"))
+    # Sum client-seconds, not server time. A multithreaded process can use more than one core.
+    return dict(cpuMsPerSecond=round(cpu * 1000 / elapsed, 3),
+                cpuUsPerFrame=round(cpu / frames, 3),
+                framesPerSecond=round(frames * 1000000 / elapsed, 3),
+                replaysPerCommand=round(replayed / created, 4))
+
+
 def verify(server, clients, profile, buffer=0):
     require(len(server) > 12 and server[:3] == [ready("Server", profile, buffer)] + ["admission=accepted"] * 2
             and server[-1] == "passed=Server", "Incomplete server session")
@@ -211,15 +223,21 @@ def verify(server, clients, profile, buffer=0):
     require(len(clients) == 2, "Expected two clients")
     slots = {}
     for lines in clients:
-        require(len(lines) > 6 and lines[0] == ready("Client", profile, buffer) and
+        require(len(lines) > 7 and lines[0] == ready("Client", profile, buffer) and
                 lines[-1] == "passed=Client", "Incomplete client session")
         pulse = parse(lines[1], "client")
         movement_stats = parse(lines[2], "commands")
         corrections = parse(lines[3], "adjusted")
         follow_up = parse(lines[4], "lastMm")
-        commands = timeline(lines[5:-1], "created", movement_stats["commands"])
+        cpu = parse(lines[5], "cpuSlot")
+        commands = timeline(lines[6:-1], "created", movement_stats["commands"])
         slot = pulse["client"]
         require(slot in (0, 1) and slot not in slots, "Unexpected input authority")
+        require(cpu["cpuSlot"] == slot and 8000000 <= cpu["elapsedUs"] <= 50000000 and
+                cpu["cpuUs"] > 0 and cpu["frames"] > 0 and
+                0 < cpu["createdCount"] <= movement_stats["commands"] and
+                cpu["replayCount"] <= movement_stats["replayed"], "Invalid client CPU window")
+        cpu.update(client_rates([cpu]))
         rtt = parse(server[5 + slot], "rtt")
         inputs = parse(server[7 + slot], "slot")
         distribution(rtt)
@@ -246,7 +264,7 @@ def verify(server, clients, profile, buffer=0):
         check_follow_up(follow_up, movement_stats, ticks)
         evidence = input_evidence(simulation, commands, slot, inputs, rtt["windowGaps"])
         evidence["fusion"] = fusion_evidence(server[9 + slot], slot, simulation[0][0], evidence["gaps"])
-        slots[slot] = dict(rtt=rtt, pulses=pulse, followUp=follow_up, inputWindow=evidence, session=dict(
+        slots[slot] = dict(rtt=rtt, pulses=pulse, clientCpu=cpu, followUp=follow_up, inputWindow=evidence, session=dict(
             serverTicks=ticks, inputs=inputs, movement=movement_stats, trace=corrections,
             serverPassed=server_ok, clientPassed=client_ok))
     require(slots[0]["session"]["serverTicks"] == slots[1]["session"]["serverTicks"],
@@ -278,6 +296,7 @@ def buffer_summary(results):
     reused = sum(gap["reused"] for gap in gaps)
     moves = [p["session"]["movement"] for p in players]
     return dict(playerTicks=window * len(players), gaps=len(gaps), reused=reused, neutral=len(gaps) - reused,
+                clientCpu=client_rates([p["clientCpu"] for p in players]),
                 longestGap=max(w["longestGap"] for w in windows),
                 corroborated=sum(g["missingCallback"] and g["runnerInput"] == "unavailable" for g in gaps),
                 availableMedians=len(margins), medianOfAvailableMediansMs=median(margins) if margins else None,

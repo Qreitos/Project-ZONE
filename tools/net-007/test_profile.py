@@ -39,11 +39,45 @@ class EvidenceTests(unittest.TestCase):
             "adjusted=6 startup=0 gap=1 stop=5 mixed=0 clean=0 unknown=0",
             "lastMm=42 ageTicks=55 acrossGap=0 historyMisses=0 lastOffset=30 matches=30 "
             "furtherCorrections=0 misses=0 firstMatch=1 trailingMatches=30",
+            f"cpuSlot={i} elapsedUs=8000000 cpuUs=12000000 frames=400 createdCount=240 replayCount=480",
             *chunks("created", [f"{tick},{tick*33+930},5" for tick in range(330)]),
             "passed=Client"] for i in (1, 0)]
 
     def verify(self):
         return trial.verify(self.server, self.clients, self.profile)
+
+    def test_client_cpu_rates_use_local_windows_and_weighted_totals(self):
+        self.clients[0][5] = "cpuSlot=1 elapsedUs=9000000 cpuUs=5000000 frames=450 createdCount=260 replayCount=0"
+        result = self.verify()
+        a, b = [p["clientCpu"] for p in result["players"]]
+        self.assertEqual(1500, a["cpuMsPerSecond"])
+        self.assertEqual(30000, a["cpuUsPerFrame"])
+        self.assertEqual(2, a["replaysPerCommand"])
+        self.assertEqual(0, b["replaysPerCommand"])
+        self.assertEqual(555.556, b["cpuMsPerSecond"])
+        self.assertEqual(dict(cpuMsPerSecond=1000, cpuUsPerFrame=20000, framesPerSecond=50,
+                              replaysPerCommand=0.96), trial.buffer_summary([result])["clientCpu"])
+
+    def test_client_cpu_rejects_misaligned_short_or_inconsistent_windows(self):
+        original = self.clients[0][5]
+        for key, bad in (("cpuSlot=1", "cpuSlot=0"), ("elapsedUs=8000000", "elapsedUs=7999999"),
+                         ("elapsedUs=8000000", "elapsedUs=50000001"), ("cpuUs=12000000", "cpuUs=0"),
+                         ("frames=400", "frames=0"), ("createdCount=240", "createdCount=0"),
+                         ("createdCount=240", "createdCount=331"), ("replayCount=480", "replayCount=563")):
+            with self.subTest(bad=bad):
+                self.clients[0][5] = original.replace(key, bad)
+                with self.assertRaisesRegex(SystemExit, "Invalid client CPU window"):
+                    self.verify()
+
+    def test_zero_session_replays_still_fails_movement_with_consistent_cpu_window(self):
+        lines = self.clients[0]
+        lines[2] = lines[2].replace("replayed=562", "replayed=0")
+        lines[5] = lines[5].replace("replayCount=480", "replayCount=0")
+        with self.assertRaises(trial.MovementRegression) as failure:
+            self.verify()
+        player = failure.exception.result["players"][1]
+        self.assertEqual(0, player["clientCpu"]["replaysPerCommand"])
+        self.assertFalse(player["session"]["clientPassed"])
 
     def test_requires_matching_buffer_on_every_process(self):
         for lines in (self.server, *self.clients):

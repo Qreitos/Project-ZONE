@@ -9,6 +9,33 @@ using UnityEngine.SceneManagement;
 
 namespace Net007
 {
+    public readonly struct ClientCpuSample
+    {
+        public const int Seconds = ProfileMeter.Window / 30;
+        public readonly double TimeSeconds;
+        private readonly TimeSpan cpu;
+        private readonly int frames, commands, replays;
+
+        public ClientCpuSample(double timeSeconds, TimeSpan processorTime, int frameCount, int created, int replayed)
+        {
+            TimeSeconds = timeSeconds;
+            cpu = processorTime;
+            frames = frameCount;
+            commands = created;
+            replays = replayed;
+        }
+
+        public string Report(int slot, ClientCpuSample start)
+        {
+            long elapsedUs = checked((long)((TimeSeconds - start.TimeSeconds) * 1000000));
+            long cpuUs = (cpu - start.cpu).Ticks / 10;
+            if (elapsedUs < Seconds * 1000000 || cpuUs <= 0 || frames <= start.frames ||
+                commands <= start.commands || replays < start.replays) throw new InvalidOperationException();
+            return $"cpuSlot={slot} elapsedUs={elapsedUs} cpuUs={cpuUs} frames={frames - start.frames} " +
+                $"createdCount={commands - start.commands} replayCount={replays - start.replays}";
+        }
+    }
+
     public sealed class ProfileProbe : MonoBehaviour
     {
 #if UNITY_SERVER
@@ -156,6 +183,20 @@ namespace Net007
                     owner.BindOpponent(players.Single(p => p != owner));
                 }
                 deadline = Time.realtimeSinceStartupAsDouble + 50;
+                string cpuReport = null;
+                if (runner.IsClient)
+                {
+                    using var process = System.Diagnostics.Process.GetCurrentProcess();
+                    ClientCpuSample Sample() => new ClientCpuSample(Time.realtimeSinceStartupAsDouble,
+                        process.TotalProcessorTime, Time.frameCount, owner.Diagnostics.Created.Count, owner.Replayed);
+                    await WaitFor(() => !runner.IsRunning || meter.Finished || meter.Pulses.Received > 0);
+                    if (!runner.IsRunning || meter.Finished) throw new InvalidOperationException();
+                    var first = Sample();
+                    await WaitFor(() => !runner.IsRunning || meter.Finished ||
+                        Time.realtimeSinceStartupAsDouble - first.TimeSeconds >= ClientCpuSample.Seconds);
+                    if (!runner.IsRunning || meter.Finished) throw new InvalidOperationException();
+                    cpuReport = Sample().Report(owner.Slot, first);
+                }
                 await WaitFor(() => !runner.IsRunning || meter.Finished ||
                     (runner.IsServer && runner.CommittedPlayers.Count() != 2));
                 if (!runner.IsRunning || !meter.Finished || players.Any(p => p.Accepted < ProfileMeter.Window))
@@ -187,6 +228,7 @@ namespace Net007
                     await WaitFor(() => !runner.IsRunning || followUp.Complete);
                     if (!runner.IsRunning) throw new InvalidOperationException();
                     Debug.Log($"ZONE NET007 {followUp.Report}");
+                    Debug.Log($"ZONE NET007 {cpuReport}");
                 }
                 foreach (string line in meter.Inputs.Lines(origin)) Debug.Log("ZONE NET007 " + line);
                 await runner.Shutdown(destroyGameObject: false);
