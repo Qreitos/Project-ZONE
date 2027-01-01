@@ -24,6 +24,12 @@ elif [[ ${1:-} == --extraction ]]; then
     location=NET-006
     prepare=Net006.PrepareExtraction.Install
     sources+=(tools/net-006/Probe/PrepareExtraction.cs tools/net-006/Probe/ExtractionTrial.cs)
+elif [[ ${1:-} == --profile ]]; then
+    shift
+    task=net007
+    location=NET-007
+    prepare=Net007.PrepareProfile.Install
+    sources+=(tools/net-007/Probe/PrepareProfile.cs)
 fi
 source_project=$(realpath "${1:?Expected NET-001 Unity project}")
 controls=$(realpath "${2:-$(dirname "$0")/../..}")
@@ -72,7 +78,7 @@ print(sys.argv[1],root.get('result'),len(cases))
 assert root.get('result')=='Passed' and int(root.get('passed'))==int(root.get('total'))==len(cases)>0 and all(case.get('result')=='Passed' for case in cases)
 if 'PlayMode' in sys.argv[1]:
     assert any(c.get('fullname', '').startswith('Net003.Tests.') for c in cases)
-    if sys.argv[2] in ('net004', 'net005', 'net006'):
+    if sys.argv[2] in ('net004', 'net005', 'net006', 'net007'):
         namespace = sys.argv[2].capitalize() + '.Tests.'
         assert any(c.get('fullname', '').startswith(namespace) for c in cases)
 PY
@@ -90,6 +96,7 @@ for target in LinuxClient LinuxServer; do
       components=(PickupItem PickupProbe PickupTrial)
       if [[ $task == net005 ]]; then components=(CombatRange CombatProbe ShotTrial); fi
       if [[ $task == net006 ]]; then components=(ExtractionGate ExtractionProbe ExtractionTrial); fi
+      if [[ $task == net007 ]]; then components=(ProfileMeter ProfileProbe ServerProfile); fi
       probe="$dir/Zone_Data/Managed/Net003.Probe.dll"
       grep -aqF "${components[0]}" "$probe"
       grep -aqF "${components[1]}" "$probe"

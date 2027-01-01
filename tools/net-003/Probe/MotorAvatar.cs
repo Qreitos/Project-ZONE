@@ -67,7 +67,7 @@ namespace Net003
             if (!Assigned || !HasInputAuthority) return;
             if (!history.Read(State.Tick, out var saved))
             {
-                Diagnostics.Observe(State.Tick, Accepted, 0, Manual);
+                Diagnostics.Observe(State.Tick, Accepted, 0, Manual, hasHistory: false);
                 return;
             }
             Vector3 error = saved.Feet - State.Feet;

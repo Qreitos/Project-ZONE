@@ -16,6 +16,7 @@
 - [NET-004 — Súbežné zdvihnutie predmetu](engineering/NET-004.md)
 - [NET-005 — Serverový projektil a poškodenie](engineering/NET-005.md)
 - [NET-006 — Statická extrakcia a ukončenie relácie](engineering/NET-006.md)
+- [NET-007 — Meranie siete a simulácie pohybu](engineering/NET-007.md)
 - [AI-001 — Delegovanie, nezávislá kontrola a obnova práce](engineering/AI-001.md)
 - [AI-002 — Špecializované roly Codexu a ich overenie](engineering/AI-002.md)
 - [AI-004 — Úsporná práca s kontextom a subagentmi](../AGENTS.md#ai-004-efficient-workflow)

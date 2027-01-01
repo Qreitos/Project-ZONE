@@ -83,7 +83,7 @@ Príčina prvého vypršania limitu a overenie R2 na Windows zostávajú otvoren
 | NET-004 | [Autoritatívna interakcia/loot fixture](engineering/NET-004.md) | NET-001, NET-003 | Dva súbežné pokusy o jeden predmet: práve jeden úspech, odmietnutý neplatný dosah |
 | NET-005 | [Základný serverový projektil a zdravotný fixture](engineering/NET-005.md) | NET-003 | Server rozhoduje o zásahu a smrti, klient predikuje efekty, žiadna duplicitná spotreba/poškodenie |
 | NET-006 | [Statická extrakcia a ukončenie relácie](engineering/NET-006.md) | NET-004, NET-005 | Dve testovacie postavy ukončia reláciu, death/extract stav je autoritatívny |
-| NET-007 | Network impairment a profiling | NET-003, NET-006 | Baseline RTT/jitter/loss, tick time, correction a bandwidth; Linux/Windows porovnanie, kritické regresie zachytené |
+| NET-007 | [Meranie siete a simulácie pohybu](engineering/NET-007.md) | NET-003, NET-006 | Baseline RTT/jitter/loss, tick time, correction a bandwidth; Linux/Windows porovnanie, kritické regresie zachytené |
 | NET-008 | Protokol, relevance a verzie | NET-003, NET-004 | Reject nekompatibilných buildov, overiť skutočne prijaté objekty pri zmene vzdialenosti a zóny aj zánik viditeľnosti, súkromné dáta nedostáva cudzí klient |
 
 Gate M1: 2 klienti a samostatný Linux server, pohyb, výstrel, predmet, smrť/extrakcia, sieťová baseline. Ďalšia etapa až po posúdení technických rizík (Steam, Photon Voice 2 s Opus, transport Fusion). Nevyžaduje sa ešte hotový loot/ekonomika ani historická balistika.
