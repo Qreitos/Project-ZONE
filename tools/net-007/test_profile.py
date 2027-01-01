@@ -101,7 +101,8 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(trial.buffer_summary([result])["medianOfAvailableMediansMs"])
 
     def test_buffer_pairs_separate_runs_and_keep_regressions(self):
-        def replay(app, profile, buffer):
+        def replay(app, profile, buffer, fps):
+            self.assertEqual(0, fps)
             self.assertEqual((100, 0, 3), profile)
             self.server[0] = trial.ready("Server", profile, buffer)
             clients = [lines.copy() for lines in self.clients]
@@ -141,7 +142,8 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(regression, runs[1].name.endswith(".failed.json"))
 
     def test_buffer_baseline_pairs_profiles_and_checks_each_variant_independently(self):
-        def replay(app, profile, buffer):
+        def replay(app, profile, buffer, fps):
+            self.assertEqual(0, fps)
             server = self.server.copy()
             clients = [lines.copy() for lines in self.clients]
             server[0] = trial.ready("Server", profile, buffer)
@@ -193,6 +195,93 @@ class EvidenceTests(unittest.TestCase):
                 for i, variant in enumerate(("default", "extraTick")):
                     self.assertEqual([failure != (i, slot) for slot in (0, 1)],
                                      [r["separated"] for r in summary["delayChecks"][variant]])
+
+    def test_frame_limits_reach_only_clients_and_require_both_reports(self):
+        with patch.object(trial, "Player") as player, patch.object(trial, "verify"):
+            player.return_value.finish.return_value = 0
+            trial.run("synthetic-input", self.profile, 0, 30)
+            server, *clients = player.call_args_list
+            self.assertNotIn("NET007_FPS", server.args[1])
+            self.assertNotIn("NET007_FPS", server.kwargs)
+            self.assertEqual(["30", "30"], [c.kwargs["NET007_FPS"] for c in clients])
+        for lines in self.clients:
+            lines[0] += " fps=30"
+            self.assertTrue(trial.markers.fullmatch("ZONE NET007 " + lines[0]))
+        for lines in self.clients:
+            lines[0] = lines[0].replace("fps=30", "fps=60")
+            with self.assertRaisesRegex(SystemExit, "Incomplete client session"):
+                trial.verify(self.server, self.clients, self.profile, 0, 30)
+            lines[0] = lines[0].replace("fps=60", "fps=30")
+        self.server[0] += " fps=30"
+        with self.assertRaisesRegex(SystemExit, "Incomplete server session"):
+            trial.verify(self.server, self.clients, self.profile, 0, 30)
+
+    def test_frame_comparison_retains_all_profiles_and_gates_each_slot(self):
+        def replay(app, profile, buffer, fps):
+            server = self.server.copy()
+            clients = [lines.copy() for lines in self.clients]
+            server[0] = trial.ready("Server", profile, buffer)
+            for lines in clients:
+                lines[0] = trial.ready("Client", profile, buffer, fps)
+                lines[5] = lines[5].replace("frames=400", f"frames={8 * fps}")
+            if profile == (150, 0, 0):
+                for i in (5, 6):
+                    server[i] = server[i].replace("120000 p95Us=121000", "122000 p95Us=124000")
+                if failure == "delay" and fps == 60 and buffer == 1:
+                    server[6] = self.server[6]
+            if run.call_count == 3:
+                if failure == "movement":
+                    clients[0][2] = clients[0][2].replace("converged=53", "converged=0")
+                if failure == "fps":
+                    clients[0][5] = clients[0][5].replace("frames=480", "frames=240")
+            return trial.verify(server, clients, profile, buffer, fps)
+
+        for failure, message in ((None, None), ("delay", "delay effect unconfirmed extraTick fps=60"),
+                                 ("fps", "FPS effect unconfirmed"), ("movement", "failed profiles 03-fps60")):
+            with (self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory,
+                  patch.object(trial, "output", Path(directory)),
+                  patch.object(trial, "run", side_effect=replay) as run,
+                  patch.object(trial.movement, "prompt", return_value="synthetic-input") as prompt,
+                  patch.object(trial.movement, "stop_players") as stop,
+                  patch.object(trial.os, "umask"), patch.object(trial.resource, "setrlimit"),
+                  patch("sys.argv", ["run-live.py", "--buffer-fps"]), patch("builtins.print") as log):
+                if message:
+                    with self.assertRaisesRegex(SystemExit, message):
+                        trial.main()
+                else:
+                    trial.main()
+                prompt.assert_called_once()
+                self.assertEqual(32, stop.call_count)
+                self.assertFalse(any(c.args[0] == "NET007 verified" for c in log.call_args_list))
+                self.assertEqual(message is None, any(str(c.args[0]).startswith("NET007 recorded 32 sessions")
+                                                      for c in log.call_args_list))
+                folder, = Path(directory).glob("run.*")
+                runs = [json.loads(p.read_text()) for p in sorted(folder.glob("*-fps*-buffer*.json"))]
+                self.assertEqual([30, 30, 60, 60, 60, 60, 30, 30] * 4, [r["targetFps"] for r in runs])
+                self.assertEqual([0, 1, 0, 1, 1, 0, 1, 0] * 4, [r["bufferTicks"] for r in runs])
+                summary = json.loads((folder / "buffer-fps.json").read_text())
+                self.assertEqual(32, len(summary["frameChecks"]))
+                self.assertEqual(failure != "fps", summary["frameChecks"][1]["separated"])
+                self.assertEqual(["03-fps60-buffer0-000-00-0"] if failure == "movement" else [],
+                                 summary["failedProfiles"])
+                for fps in ("30", "60"):
+                    group = summary["byTargetFps"][fps]
+                    self.assertEqual(8, len(group["pairs"]))
+                    self.assertEqual(int(fps), group["pairs"][1]["default"]["clientCpu"]["framesPerSecond"])
+
+    def test_higher_frame_rate_does_not_confirm_either_target(self):
+        groups = {}
+        for fps, frames in ((30, 239), (60, 240)):
+            players = [dict(clientCpu=dict(frames=frames, elapsedUs=8000000)),
+                       dict(clientCpu=dict(frames=8 * fps, elapsedUs=8000001))]
+            groups[fps] = {b: {p: dict(players=players) for p in trial.baseline} for b in (0, 1)}
+        first, second = trial.frame_comparison(groups)[:2]
+        self.assertTrue(first["separated"])
+        self.assertEqual((-0.125, -30), (first["delta30"], first["delta60"]))
+        for check in (first, second):
+            self.assertFalse(check["reached30"])
+            self.assertFalse(check["reached60"])
+        self.assertEqual(60, second["fps60"])
 
     def test_verifies_both_orders_and_separates_delivery_from_gaps(self):
         for line in self.server + self.clients[0]:
@@ -402,7 +491,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_repeat_rejects_unbounded_or_ambiguous_runs_before_prompt(self):
         for args in (["--repeat", "3"], ["--matrix", "--repeat", "2"], ["--compare-buffer", "--repeat", "2"],
-                     ["--buffer-baseline", "--repeat", "2"],
+                     ["--buffer-baseline", "--repeat", "2"], ["--buffer-fps", "--repeat", "2"],
                      ["--profile", "100", "0", "0", "--repeat", "0"],
                      ["--profile", "100", "0", "0", "--repeat", "11"]):
             with patch("sys.argv", ["run-live.py", *args]), patch.object(trial.movement, "prompt") as prompt:
@@ -432,7 +521,8 @@ class EvidenceTests(unittest.TestCase):
         self.run_suite(True)
 
     def run_suite(self, regression):
-        def replay(app, profile, buffer):
+        def replay(app, profile, buffer, fps):
+            self.assertEqual(0, fps)
             self.assertEqual(0, buffer)
             server = self.server.copy()
             clients = [lines.copy() for lines in self.clients]

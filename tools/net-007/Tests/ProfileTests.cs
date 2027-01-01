@@ -9,6 +9,19 @@ namespace Net007.Tests
     public sealed class ProfileTests
     {
         [Test]
+        public void FrameLimitIsOptInAndOnlyForClients()
+        {
+            Assert.AreEqual(0, ProfileProbe.ClientFrameLimit(Fusion.GameMode.Server, null));
+            Assert.AreEqual(0, ProfileProbe.ClientFrameLimit(Fusion.GameMode.Client, null));
+            Assert.AreEqual(30, ProfileProbe.ClientFrameLimit(Fusion.GameMode.Client, "30"));
+            Assert.AreEqual(60, ProfileProbe.ClientFrameLimit(Fusion.GameMode.Client, "60"));
+            foreach (string value in new[] { "30", "60" })
+                Assert.Throws<ArgumentException>(() => ProfileProbe.ClientFrameLimit(Fusion.GameMode.Server, value));
+            foreach (string value in new[] { "", "0", "-1", "30 ", "120" })
+                Assert.Throws<ArgumentException>(() => ProfileProbe.ClientFrameLimit(Fusion.GameMode.Client, value));
+        }
+
+        [Test]
         public void ClientCpuUsesWindowDeltasAndAllowsMultipleCores()
         {
             var start = new ClientCpuSample(10, TimeSpan.FromSeconds(4), 500, 33, 75);

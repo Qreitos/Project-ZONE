@@ -46,7 +46,7 @@ chunks = {name: re.compile(rf"{name}={row}(?:;{row}){{0,15}}") for name, row in 
 fusion = re.compile(rf"fusion=([01]) first=([0-9]{{1,10}}) observed=([012]{{{window}}}) missing=([01]{{{window}}})")
 markers = re.compile(
     r"ZONE (?:NET001 admission=(?:accepted|refused)|NET007 (?:ready=(?:Server|Client) rate=30"
-    r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9] buffer=[01]|passed=(?:Server|Client)"
+    r" delay=[0-9]{1,3} jitter=[0-9]{1,2} loss=[0-9] buffer=[01](?: fps=(?:30|60))?|passed=(?:Server|Client)"
     r"|failed=[A-Za-z]+Exception|" + "|".join(f.pattern for f in (*fields.values(), *chunks.values(), fusion)) + "))")
 
 
@@ -76,9 +76,10 @@ def parse(line, name):
     return {key: int(value) for key, value in (pair.split("=") for pair in line.split())}
 
 
-def ready(role, profile, buffer=0):
+def ready(role, profile, buffer=0, fps=0):
     delay, jitter, loss = profile
-    return f"ready={role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={buffer}"
+    limit = f" fps={fps}" if fps else ""
+    return f"ready={role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={buffer}{limit}"
 
 
 def distribution(values):
@@ -201,7 +202,7 @@ def client_rates(samples):
                 replaysPerCommand=round(replayed / created, 4))
 
 
-def verify(server, clients, profile, buffer=0):
+def verify(server, clients, profile, buffer=0, fps=0):
     require(len(server) > 12 and server[:3] == [ready("Server", profile, buffer)] + ["admission=accepted"] * 2
             and server[-1] == "passed=Server", "Incomplete server session")
     timing = parse(server[3], "ticks")
@@ -223,7 +224,7 @@ def verify(server, clients, profile, buffer=0):
     require(len(clients) == 2, "Expected two clients")
     slots = {}
     for lines in clients:
-        require(len(lines) > 7 and lines[0] == ready("Client", profile, buffer) and
+        require(len(lines) > 7 and lines[0] == ready("Client", profile, buffer, fps) and
                 lines[-1] == "passed=Client", "Incomplete client session")
         pulse = parse(lines[1], "client")
         movement_stats = parse(lines[2], "commands")
@@ -271,6 +272,8 @@ def verify(server, clients, profile, buffer=0):
             "Inconsistent session lengths")
     result = dict(delayMs=profile[0], jitterMs=profile[1], lossPercent=profile[2], bufferTicks=buffer,
                   timing=timing, traffic=traffic, players=[slots[0], slots[1]])
+    if fps:
+        result["targetFps"] = fps
     if not all(p["session"]["serverPassed"] and p["session"]["clientPassed"] for p in slots.values()):
         raise MovementRegression(result)
     return result
@@ -317,7 +320,23 @@ def paired_baseline(results):
                                              extraTick=delay_comparison(results[1])))
 
 
-def run(app, profile, buffer):
+def frame_comparison(groups):
+    checks = []
+    for profile in baseline:
+        for ticks in (0, 1):
+            low, high = (groups[fps][ticks][profile]["players"] for fps in (30, 60))
+            for slot, (a, b) in enumerate(zip(low, high)):
+                x, y = a["clientCpu"], b["clientCpu"]
+                fps30, fps60 = (c["frames"] * 1000000 / c["elapsedUs"] for c in (x, y))
+                checks.append(dict(delayMs=profile[0], jitterMs=profile[1], lossPercent=profile[2],
+                                   bufferTicks=ticks, slot=slot, fps30=round(fps30, 3), fps60=round(fps60, 3),
+                                   delta30=round(fps30 - 30, 5), delta60=round(fps60 - 60, 5),
+                                   reached30=fps30 >= 30, reached60=fps60 >= 60,
+                                   separated=fps60 > fps30))
+    return checks
+
+
+def run(app, profile, buffer, fps=0):
     a, b, room = (str(uuid.uuid4()) for _ in range(3))
     delay, jitter, loss = map(str, profile)
     common = dict(PHOTON_FUSION_APP_ID=app, NET001_ROOM=room, NET007_DELAY=delay,
@@ -326,13 +345,14 @@ def run(app, profile, buffer):
     server = Player("server", common, False, NET001_TICKET_A=a, NET001_TICKET_B=b)
     server.wait_for(ready("Server", profile, buffer))
     clients = []
+    client_options = dict(NET007_FPS=str(fps)) if fps else {}
     for label, ticket in (("clientA", a), ("clientB", b)):
-        client = Player(label, common, False, NET001_TICKET=ticket)
+        client = Player(label, common, False, NET001_TICKET=ticket, **client_options)
         clients.append(client)
-        client.wait_for(ready("Client", profile, buffer))
+        client.wait_for(ready("Client", profile, buffer, fps))
     for player in clients + [server]:
         require(player.finish() == 0, player.label + " incomplete")
-    return verify(server.lines, [p.lines for p in clients], profile, buffer)
+    return verify(server.lines, [p.lines for p in clients], profile, buffer, fps)
 
 
 def main():
@@ -344,6 +364,8 @@ def main():
                        help="Compare default and +1 input receive tick in three pairs at 100 ms / 0 ms / 3%%")
     group.add_argument("--buffer-baseline", action="store_true",
                        help="Compare default and +1 input receive tick for each of the eight baseline profiles")
+    group.add_argument("--buffer-fps", action="store_true",
+                       help="Compare both buffers with client limits of 30 and 60 FPS in 32 sessions")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat one profile in independent sessions (1–10)")
     args = parser.parse_args()
     require(1 <= args.repeat <= 10 and (args.profile or args.repeat == 1),
@@ -352,11 +374,13 @@ def main():
     if args.profile:
         require(tuple(args.profile) in matrix, "Unknown profile")
         profiles = [tuple(args.profile)] * args.repeat
-    plan = [(profile, 0) for profile in profiles]
+    limits = (30, 60) if args.buffer_fps else (0,)
+    plan = [(profile, 0, 0) for profile in profiles]
     if args.compare_buffer:
-        plan = [((100, 0, 3), ticks) for ticks in (0, 1, 1, 0, 0, 1)]
-    elif args.buffer_baseline:
-        plan = [(profile, ticks) for i, profile in enumerate(baseline)
+        plan = [((100, 0, 3), ticks, 0) for ticks in (0, 1, 1, 0, 0, 1)]
+    elif args.buffer_baseline or args.buffer_fps:
+        plan = [(profile, ticks, fps) for i, profile in enumerate(baseline)
+                for fps in (limits if i % 2 == 0 else reversed(limits))
                 for ticks in ((0, 1) if i % 2 == 0 else (1, 0))]
     os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -365,17 +389,20 @@ def main():
     print(folder)
     results = {}
     by_buffer = {0: [], 1: []}
-    paired = {0: {}, 1: {}}
+    paired = {fps: {0: {}, 1: {}} for fps in limits}
     failures = []
-    for i, (profile, buffer) in enumerate(plan, 1):
-        print(f"NET007 {i}/{len(plan)}", *profile, f"buffer={buffer}", flush=True)
+    for i, (profile, buffer, fps) in enumerate(plan, 1):
+        limit = f" fps={fps}" if fps else ""
+        print(f"NET007 {i}/{len(plan)}", *profile, f"buffer={buffer}{limit}", flush=True)
         name = "%03d-%02d-%d" % profile
-        if args.compare_buffer or args.buffer_baseline:
+        if fps:
+            name = f"{i:02d}-fps{fps}-buffer{buffer}-" + name
+        elif args.compare_buffer or args.buffer_baseline:
             name = f"{i:02d}-buffer{buffer}-" + name
         elif args.repeat > 1:
             name = f"{i:02d}-" + name
         try:
-            result = run(app, profile, buffer)
+            result = run(app, profile, buffer, fps)
         except MovementRegression as failure:
             # Only structurally complete, isolated runs can be kept for comparison.
             result = failure.result
@@ -388,18 +415,31 @@ def main():
         (folder / (name + ".json")).write_text(json.dumps(result, indent=2) + "\n")
         if args.compare_buffer:
             by_buffer[buffer].append(result)
-        elif args.buffer_baseline:
-            paired[buffer][profile] = result
+        elif args.buffer_baseline or args.buffer_fps:
+            paired[fps][buffer][profile] = result
         elif not args.profile:
             results[profile] = result
-    if args.buffer_baseline:
-        summary = paired_baseline(paired)
+    if args.buffer_baseline or args.buffer_fps:
+        groups = {fps: paired_baseline(data) for fps, data in paired.items()}
+        if args.buffer_fps:
+            summary = dict(byTargetFps=groups, frameChecks=frame_comparison(paired))
+        else:
+            summary = groups[0]
         summary["failedProfiles"] = failures
-        (folder / "buffer-baseline.json").write_text(json.dumps(summary, indent=2) + "\n")
+        filename = "buffer-fps.json" if args.buffer_fps else "buffer-baseline.json"
+        (folder / filename).write_text(json.dumps(summary, indent=2) + "\n")
         require(not failures, "NET007 failed profiles " + ", ".join(failures))
-        for variant, checks in summary["delayChecks"].items():
-            require(checks and all(row["separated"] for row in checks),
-                    "NET007 delay effect unconfirmed " + variant)
+        for fps, group_result in groups.items():
+            for variant, checks in group_result["delayChecks"].items():
+                require(checks and all(row["separated"] for row in checks),
+                        "NET007 delay effect unconfirmed " + variant + (f" fps={fps}" if fps else ""))
+        if args.buffer_fps:
+            checks = summary["frameChecks"]
+            require(all(row["separated"] for row in checks), "NET007 FPS effect unconfirmed")
+            print(f"NET007 recorded {len(plan)} sessions, client limits confirmed, "
+                  f"at or above 30 FPS={sum(row['reached30'] for row in checks)}/{len(checks)}, "
+                  f"at or above 60 FPS={sum(row['reached60'] for row in checks)}/{len(checks)}")
+            return
         print("NET007 verified", len(plan))
         return
     if args.compare_buffer:

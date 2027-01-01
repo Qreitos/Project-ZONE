@@ -83,6 +83,20 @@ namespace Net007
             };
         }
 
+        public static int ClientFrameLimit(GameMode role, string value)
+        {
+            if (value == null) return 0;
+            if (role != GameMode.Client || (value != "30" && value != "60"))
+                throw new ArgumentException();
+            return int.Parse(value);
+        }
+
+        private static void CheckFrameLimit(int limit)
+        {
+            if (limit != 0 && (QualitySettings.vSyncCount != 0 || Application.targetFrameRate != limit))
+                throw new InvalidOperationException();
+        }
+
         public static void ConfigureBuffer(TimeSyncConfiguration sync, int ticks)
         {
             if (ticks == 0) return;
@@ -140,6 +154,8 @@ namespace Net007
                 args.Config.NetworkConditions = Conditions(delay, jitter, loss);
                 int buffer = Read("BUFFER");
                 ConfigureBuffer(args.Config.TimeSync, buffer);
+                int fps = ClientFrameLimit(Role, Environment.GetEnvironmentVariable("NET007_FPS"));
+                if (fps != 0) Application.targetFrameRate = fps;
                 if (args.GameMode == GameMode.Client)
                 {
                     var callbacks = gameObject.AddComponent<NetworkEvents>();
@@ -174,7 +190,9 @@ namespace Net007
 #endif
                 int observed = ObservedBuffer(runner.Config.TimeSync);
                 if (observed != buffer) throw new InvalidOperationException();
-                Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={observed}");
+                CheckFrameLimit(fps);
+                string limit = fps == 0 ? "" : $" fps={Application.targetFrameRate}";
+                Debug.Log($"ZONE NET007 ready={Role} rate=30 delay={delay} jitter={jitter} loss={loss} buffer={observed}{limit}");
                 await WaitFor(() => players.All(p => p.Assigned));
                 if (runner.IsClient)
                 {
@@ -191,11 +209,13 @@ namespace Net007
                         process.TotalProcessorTime, Time.frameCount, owner.Diagnostics.Created.Count, owner.Replayed);
                     await WaitFor(() => !runner.IsRunning || meter.Finished || meter.Pulses.Received > 0);
                     if (!runner.IsRunning || meter.Finished) throw new InvalidOperationException();
+                    CheckFrameLimit(fps);
                     var first = Sample();
                     await WaitFor(() => !runner.IsRunning || meter.Finished ||
                         Time.realtimeSinceStartupAsDouble - first.TimeSeconds >= ClientCpuSample.Seconds);
                     if (!runner.IsRunning || meter.Finished) throw new InvalidOperationException();
                     cpuReport = Sample().Report(owner.Slot, first);
+                    CheckFrameLimit(fps);
                 }
                 await WaitFor(() => !runner.IsRunning || meter.Finished ||
                     (runner.IsServer && runner.CommittedPlayers.Count() != 2));
